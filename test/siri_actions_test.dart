@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,5 +84,37 @@ void main() {
     await siri.handle('deleteLastEntry', {});
 
     expect((await db.savingsGoalDao.getGoals()).single.currentAmount, 0);
+  });
+
+  test('export leaves out the card number and SMS text', () async {
+    final siri = await setup();
+    await db
+        .into(db.transactionsTable)
+        .insert(
+          TransactionsTableCompanion.insert(
+            type: 'expense',
+            amount: 120,
+            date: DateTime(2026, 1, 2),
+            smsRef: const Value('1|secret bank text'),
+          ),
+        );
+
+    final reply = await siri.handle('exportData', {});
+    final data = jsonDecode(reply['data']! as String) as Map<String, dynamic>;
+
+    expect(data['app'], 'spendsplit');
+    expect(data['version'], 'report');
+    expect((data['settings'] as Map).containsKey('cardNumber'), isFalse);
+    expect(reply['data'], isNot(contains('secret bank text')));
+    expect((data['transactions'] as List).single['amount'], 120);
+  });
+
+  test('export is refused while the app lock is on', () async {
+    final siri = await setup({'biometric_enabled': true});
+
+    final reply = await siri.handle('exportData', {});
+
+    expect(reply['ok'], isFalse);
+    expect(reply.containsKey('data'), isFalse);
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -89,6 +91,10 @@ class SiriActions {
     bool matches(String value) => value.toLowerCase().contains(query);
 
     switch (method) {
+      // A copy of the data for the user's own reports.
+      case 'exportData':
+        return _exportData();
+
       // Lists, used by Siri to offer choices.
       case 'listCategories':
         final rows = await _db.categoryDao.getMainCategories();
@@ -566,6 +572,34 @@ class SiriActions {
       initialBalance: _container.read(appSettingsProvider).initialBalance,
       asOf: _now(),
     );
+  }
+
+  /// The data in the backup's shape, without the card number and SMS text.
+  /// Marked `report` so Restore refuses it. Off while the app lock is on.
+  Future<Map<String, Object?>> _exportData() async {
+    await _beforeRead();
+    final settings = _container.read(appSettingsProvider);
+    final tables = await _container
+        .read(snapshotServiceProvider)
+        .exportTables();
+    for (final row in tables['transactions'] as List) {
+      (row as Map).remove('smsRef');
+    }
+    return {
+      ..._ok('Exported your SpendSplit data.'),
+      'data': jsonEncode({
+        'version': 'report',
+        'app': 'spendsplit',
+        'exportedAt': _now().toIso8601String(),
+        'settings': {
+          'dollarAnnualLimit': settings.dollarAnnualLimit,
+          'dollarLimitYear': settings.dollarLimitYear,
+          'initialBalance': settings.initialBalance,
+          'monthlyExpenseBudget': settings.monthlyExpenseBudget,
+        },
+        ...tables,
+      }),
+    };
   }
 
   Future<Map<String, Object?>> _monthSummary() async {
