@@ -8,7 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spendsplit/core/theme/app_theme.dart';
 import 'package:spendsplit/data/database/app_database.dart';
 import 'package:spendsplit/features/accounts/screens/accounts_screen.dart';
-import 'package:spendsplit/features/accounts/widgets/accounts_card.dart';
+import 'package:spendsplit/data/models/financial_summaries.dart';
+import 'package:spendsplit/features/accounts/widgets/account_switcher.dart';
+import 'package:spendsplit/features/accounts/widgets/home_balance.dart';
 import 'package:spendsplit/features/sms_import/screens/message_pattern_editor_screen.dart';
 import 'package:spendsplit/features/sms_import/screens/message_patterns_screen.dart';
 import 'package:spendsplit/features/sms_import/sms_import_runner.dart';
@@ -146,7 +148,7 @@ void main() {
         body: Builder(
           builder: (context) => Column(
             children: [
-              const AccountsCard(),
+              const AccountSwitcher(),
               TextButton(
                 onPressed: () => showAddTransactionSheet(context),
                 child: const Text('Open'),
@@ -186,6 +188,92 @@ void main() {
     expect(
       {for (final r in rows) (r.type, r.accountId, r.isTransfer, r.amount)},
       {('expense', null, true, 200.0), ('income', 2, true, 200.0)},
+    );
+    expect(tester.takeException(), isNull);
+    await close(tester, container, db);
+  });
+
+  testWidgets('Home shows every account together or one of them', (
+    tester,
+  ) async {
+    final (container, db) = await pump(
+      tester,
+      prefs: {'secure_initial_balance': 0},
+      Scaffold(
+        body: SingleChildScrollView(
+          child: Consumer(
+            builder: (context, ref, _) => HomeBalance(
+              summary:
+                  ref.watch(balanceSummaryProvider).valueOrNull ??
+                  const BalanceSummary(
+                    totalBalance: 0,
+                    savingsBalance: 0,
+                    availableBalance: 0,
+                  ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => container
+          .read(accountRepositoryProvider)
+          .create(name: 'A rainy day fund', openingBalance: 500),
+    );
+    await settle(tester);
+    expect(find.text('Combined balance'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('A rainy day fund'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A rainy day fund'));
+    await tester.pumpAndSettle();
+    expect(find.text('Savings account'), findsOneWidget);
+    expect(container.read(viewedAccountIdProvider), 2);
+
+    // A swipe moves on, back round to every account.
+    await tester.fling(
+      find.text('Savings account'),
+      const Offset(-200, 0),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Combined balance'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await close(tester, container, db);
+  });
+
+  testWidgets('the Current account can be moved, digits not shared', (
+    tester,
+  ) async {
+    final (container, db) = await pump(tester, const AccountsScreen());
+    await tester.runAsync(
+      () => container
+          .read(accountRepositoryProvider)
+          .create(name: 'Second', digits: '345'),
+    );
+    await settle(tester);
+
+    await tester.tap(find.text('Add account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Third');
+    await tester.enterText(find.byType(TextField).at(1), '345');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Second already uses 345'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).at(1), '777, 888');
+    await tester.ensureVisible(find.text('Current account'));
+    await tester.tap(find.byType(Switch));
+    await tester.tap(find.text('Save'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await settle(tester);
+
+    expect(container.read(currentAccountIdProvider), 3);
+    expect(
+      find.text('Current · messages ending 777, 888 and unmatched'),
+      findsOneWidget,
     );
     expect(tester.takeException(), isNull);
     await close(tester, container, db);

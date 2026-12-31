@@ -20,17 +20,15 @@ class CategoryBudgetDao extends DatabaseAccessor<AppDatabase>
         monthlyLimit: monthlyLimit,
       ),
       onConflict: DoUpdate(
-        (_) => CategoryBudgetsTableCompanion(
-          monthlyLimit: Value(monthlyLimit),
-        ),
+        (_) => CategoryBudgetsTableCompanion(monthlyLimit: Value(monthlyLimit)),
         target: [categoryBudgetsTable.categoryId],
       ),
     );
   }
 
   Future<void> clearBudget(int categoryId) async {
-    await (delete(categoryBudgetsTable)
-          ..where((t) => t.categoryId.equals(categoryId)))
-        .go();
+    await (delete(
+      categoryBudgetsTable,
+    )..where((t) => t.categoryId.equals(categoryId))).go();
   }
 }

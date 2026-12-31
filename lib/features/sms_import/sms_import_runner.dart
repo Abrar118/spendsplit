@@ -114,6 +114,7 @@ class SmsImportRunner {
         _ref.read(appDatabaseProvider),
         fresh(),
         patterns: settings.messagePatterns,
+        currentAccountId: settings.currentAccountId,
       );
       final newest = messages.map((m) => m.receivedMillis).reduce(max);
       final watermark = max(since, newest - lookback.inMilliseconds);
@@ -144,10 +145,15 @@ class SmsImportRunner {
   Future<int> retryUnread() => _serialized(() async {
     final settings = _ref.read(appSettingsProvider);
     if (settings.unread.isEmpty) return 0;
-    final result = await importSmsMessages(_ref.read(appDatabaseProvider), [
-      for (final m in settings.unread)
-        InboxSms(body: m.body, receivedMillis: m.receivedMillis),
-    ], patterns: settings.messagePatterns);
+    final result = await importSmsMessages(
+      _ref.read(appDatabaseProvider),
+      [
+        for (final m in settings.unread)
+          InboxSms(body: m.body, receivedMillis: m.receivedMillis),
+      ],
+      patterns: settings.messagePatterns,
+      currentAccountId: settings.currentAccountId,
+    );
     final controller = _ref.read(appSettingsProvider.notifier);
     await controller.setUnread([
       for (final m in settings.unread)
@@ -206,6 +212,7 @@ class SmsImportRunner {
       _ref.read(appDatabaseProvider),
       messages,
       patterns: _ref.read(appSettingsProvider).messagePatterns,
+      currentAccountId: _ref.read(appSettingsProvider).currentAccountId,
     );
     // Kept before the files go: an unread one exists nowhere else.
     await _ref.read(appSettingsProvider.notifier).recordUnread(result.unread);

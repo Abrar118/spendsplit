@@ -139,4 +139,85 @@ void main() {
     expect((await rows()).single.accountId, isNull);
     expect((await accounts.watchAccounts().first).single.id, mainAccountId);
   });
+
+  group('savings accounts', () {
+    // Main is Current with 1,000; a second account holds savings.
+    Future<int> twoAccounts(double held) =>
+        accounts.create(name: 'Saver', openingBalance: held);
+
+    Future<(double, double, double)> split(int saver, double held) async {
+      final summary = FinanceCalculators.balanceSummary(
+        transactions: await rows(),
+        initialBalance: 1000 + held,
+        savingsAccounts: {saver},
+        savingsOpening: held,
+        asOf: DateTime(2027, 2),
+      );
+      return (
+        summary.availableBalance,
+        summary.savingsBalance,
+        summary.totalBalance,
+      );
+    }
+
+    test('their money is savings, not available', () async {
+      final saver = await twoAccounts(500);
+      expect(await split(saver, 500), (1000.0, 500.0, 1500.0));
+    });
+
+    test('goal money already there is not counted twice', () async {
+      final saver = await twoAccounts(500);
+      await add('savings_deposit', 300);
+      expect(await split(saver, 500), (1000.0, 500.0, 1500.0));
+    });
+
+    test('goal money beyond them comes out of Current', () async {
+      final saver = await twoAccounts(500);
+      await add('savings_deposit', 700);
+      expect(await split(saver, 500), (800.0, 700.0, 1500.0));
+    });
+
+    test('moving money across lowers Available, not the total', () async {
+      final saver = await twoAccounts(0);
+      await add('expense', 400, moved: true);
+      await add('income', 400, account: saver, moved: true);
+      expect(await split(saver, 0), (600.0, 400.0, 1000.0));
+
+      final trend = FinanceCalculators.balanceTrend(
+        transactions: await rows(),
+        initialBalance: 1000,
+        savingsAccounts: {saver},
+        asOf: DateTime(2027, 1, 31),
+      ).last;
+      expect(
+        (trend.available, trend.savings, trend.total),
+        (600.0, 400.0, 1000.0),
+      );
+    });
+
+    test('every account but Current is one', () async {
+      final saver = await twoAccounts(0);
+      final all = await db.select(db.accountsTable).get();
+      expect(savingsAccountIds(all, mainAccountId), {saver});
+      expect(savingsAccountIds(all, saver), {mainAccountId});
+      expect(savingsAccountIds(all, 99), {saver});
+    });
+  });
+
+  test(
+    'an account can list several digits; unmatched goes to Current',
+    () async {
+      final second = await accounts.create(name: 'Second', digits: '345, 812');
+      final third = await accounts.create(name: 'Third', digits: '900');
+      await importSmsMessages(db, [
+        InboxSms(body: trust('011***812', 10), receivedMillis: 1),
+        InboxSms(body: trust('011***555', 20), receivedMillis: 2),
+      ], currentAccountId: third);
+
+      expect(
+        {for (final row in await rows()) (row.amount, accountOf(row))},
+        {(10.0, second), (20.0, third)},
+      );
+    },
+  );
 }

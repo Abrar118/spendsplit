@@ -1,7 +1,7 @@
 # SpendSplit
 
 A minimalist, **offline-only** expense tracker for iOS and Android, built with Flutter.
-It splits one bank-account balance into **Available** (spendable) and **Savings**, with
+It splits your bank balance into **Available** (spendable) and **Savings**, with
 a biometric lock and a separate USD spending tracker.
 
 > No cloud, no accounts, no sync. All data lives on the device (SQLite), and sensitive
@@ -51,8 +51,14 @@ a biometric lock and a separate USD spending tracker.
 - **Categories**: six locked defaults plus your own, which you can rename, re-icon and recolour.
 - **Backup**: CSV / PDF export, CSV import, and a full JSON backup with a
   hold-to-confirm restore.
-- **Bank accounts**: several accounts, each with its own balance. Money moved between
-  them can be marked so it isn't counted as spending or income.
+- **Bank accounts**: several accounts, each with its own balance, plus the combined one.
+  One is **Current**, for daily spending; the others are savings, and their money counts
+  as Savings rather than Available. Goal deposits count as part of that money first, so
+  nothing is counted twice. Swipe or tap on Home to switch accounts.
+  - A message goes to the account whose last digits it prints; a message format can name
+    its own account; anything else goes to Current.
+  - Money moved between your accounts can be marked so it isn't counted as spending or
+    income.
 - **Bank message import**: debit and credit alerts become entries flagged for review,
   with a bank-balance check on Home.
   - Trust Bank alerts are read as they are. For another bank, or new wording, add a

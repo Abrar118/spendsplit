@@ -93,9 +93,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                   state.uri.queryParameters['categoryId'] ?? '',
                 ),
                 initialReviewOnly: state.uri.queryParameters['review'] == '1',
-                initialAccountId: int.tryParse(
-                  state.uri.queryParameters['account'] ?? '',
-                ),
               ),
             ),
           ),

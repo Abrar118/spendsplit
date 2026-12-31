@@ -76,11 +76,13 @@ bool _isCode(String body) =>
     (_oneTime.hasMatch(body) && !_moneyMoved.hasMatch(body));
 
 /// Which account a message belongs to, and whether its printed balance can be
-/// taken as that account's.
+/// taken as that account's: the account its format names, else the one whose
+/// digits it prints, else the Current one.
 (int, bool) accountForMessage(
   ParsedSms parsed,
-  List<AccountsTableData> accounts,
-) {
+  List<AccountsTableData> accounts, {
+  int currentAccountId = mainAccountId,
+}) {
   final own = parsed.accountId;
   if (own != null && accounts.any((a) => a.id == own)) return (own, true);
 
@@ -88,23 +90,21 @@ bool _isCode(String body) =>
   if (digits != null) {
     final matches = [
       for (final account in accounts)
-        if (_sameAccount(account.digits, digits)) account,
+        if (sameAccountDigits(account.digits, digits)) account,
     ];
     if (matches.length == 1) return (matches.single.id, true);
   }
   if (accounts.length <= 1) return (mainAccountId, true);
 
-  // Unknown account: file it under the main one for the user to check. Its
-  // balance is the main account's only if nothing says otherwise.
-  final main = accounts.where((a) => a.id == mainAccountId).firstOrNull;
-  return (mainAccountId, parsed.builtIn && (main?.digits.isEmpty ?? true));
-}
-
-/// Banks mask different amounts of the number, so compare the shorter tail.
-bool _sameAccount(String saved, String printed) {
-  final a = saved.replaceAll(RegExp(r'\D'), '');
-  if (a.length < 3 || printed.length < 3) return false;
-  return a.endsWith(printed) || printed.endsWith(a);
+  // Unknown account: file it under Current for the user to check. Its balance
+  // is Current's only if nothing says otherwise.
+  final current =
+      accounts.where((a) => a.id == currentAccountId).firstOrNull ??
+      accounts.where((a) => a.id == mainAccountId).firstOrNull;
+  return (
+    current?.id ?? mainAccountId,
+    parsed.builtIn && (current?.digits.isEmpty ?? true),
+  );
 }
 
 /// Inserts one transaction per parseable message. Insert-only: never updates
@@ -113,6 +113,7 @@ Future<SmsImportResult> importSmsMessages(
   AppDatabase db,
   List<InboxSms> messages, {
   List<MessagePattern> patterns = const [],
+  int currentAccountId = mainAccountId,
 }) {
   return db.transaction(() async {
     final other =
@@ -151,7 +152,11 @@ Future<SmsImportResult> importSmsMessages(
       if (latest == null || !parsed.dateTime.isBefore(latest.dateTime)) {
         latest = parsed;
       }
-      final (accountId, trustBalance) = accountForMessage(parsed, accounts);
+      final (accountId, trustBalance) = accountForMessage(
+        parsed,
+        accounts,
+        currentAccountId: currentAccountId,
+      );
       final balance = parsed.balance;
       if (balance != null && trustBalance) {
         final current = balances[accountId];

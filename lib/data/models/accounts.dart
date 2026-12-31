@@ -17,6 +17,33 @@ class AccountBalance {
   final double balance;
 }
 
+/// Every account but the Current one holds savings. An unknown [currentId]
+/// means the main account is Current.
+Set<int> savingsAccountIds(
+  Iterable<AccountsTableData> accounts,
+  int currentId,
+) {
+  final current = accounts.any((a) => a.id == currentId)
+      ? currentId
+      : mainAccountId;
+  return {
+    for (final account in accounts)
+      if (account.id != current) account.id,
+  };
+}
+
+/// The digit groups saved on an account: "345, 812" is two.
+Iterable<String> savedDigits(String digits) =>
+    RegExp(r'\d+').allMatches(digits).map((m) => m.group(0)!);
+
+/// Banks mask different amounts of the number, so compare the shorter tail.
+bool sameAccountDigits(String saved, String printed) => savedDigits(saved).any(
+  (a) =>
+      a.length >= 3 &&
+      printed.length >= 3 &&
+      (a.endsWith(printed) || printed.endsWith(a)),
+);
+
 /// What each account holds: its starting balance plus its income and minus
 /// its expenses up to [asOf]. Savings moves stay inside an account.
 List<AccountBalance> accountBalances({

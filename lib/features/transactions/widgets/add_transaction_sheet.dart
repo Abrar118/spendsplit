@@ -86,6 +86,9 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   void initState() {
     super.initState();
     final transaction = widget.existingTransaction;
+    // A new entry goes to the account being looked at, else to Current.
+    _accountId =
+        ref.read(viewedAccountIdProvider) ?? ref.read(currentAccountIdProvider);
     if (transaction != null) {
       _selectedDate = transaction.date;
       _amountController.text = transaction.amount.toStringAsFixed(2);
@@ -488,7 +491,14 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
             value: _isTransfer,
             onChanged: _saving
                 ? null
-                : (value) => setState(() => _isTransfer = value),
+                : (value) => setState(() {
+                    _isTransfer = value;
+                    // With two accounts there is only one other side.
+                    final others = accounts.where((a) => a.id != _accountId);
+                    if (value && others.length == 1) {
+                      _otherAccountId = others.single.id;
+                    }
+                  }),
           ),
         ),
         if (_isTransfer && !_isEditing) ...[

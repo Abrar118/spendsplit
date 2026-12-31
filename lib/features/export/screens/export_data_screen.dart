@@ -622,6 +622,7 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
           'monthlyExpenseBudget': settings.monthlyExpenseBudget,
           'cardNumber': settings.cardNumber,
           'smsImportSince': settings.smsImportSince,
+          'currentAccountId': settings.currentAccountId,
           'messagePatterns': [
             for (final pattern in settings.messagePatterns) pattern.toJson(),
           ],
@@ -755,6 +756,8 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
             await ctrl.setCardNumber(card);
           }
           if (patterns != null) await ctrl.setMessagePatterns(patterns);
+          final current = number('currentAccountId')?.toInt();
+          if (current != null) await ctrl.setCurrentAccountId(current);
         }
 
         // Permissions aren't in a backup: keep its SMS watermark only

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/enums.dart';
 import '../../features/sms_import/message_pattern.dart';
+import '../models/accounts.dart';
 import '../models/app_settings.dart';
 
 class SettingsRepository {
@@ -31,6 +32,8 @@ class SettingsRepository {
       unread: _loadUnread(),
       messagePatterns: _loadPatterns(),
       accountBankBalances: _loadAccountBankBalances(),
+      currentAccountId:
+          _preferences.getInt(_currentAccountKey) ?? mainAccountId,
       bankBalance: _preferences.getDouble(_bankBalanceKey),
       bankBalanceAt: DateTime.tryParse(
         _preferences.getString(_bankBalanceAtKey) ?? '',
@@ -73,6 +76,10 @@ class SettingsRepository {
   static const _bankBalanceKey = 'bank_balance';
   static const _bankBalanceAtKey = 'bank_balance_at';
   static const _accountBankBalancesKey = 'bank_balances';
+  static const _currentAccountKey = 'current_account';
+
+  Future<void> setCurrentAccountId(int id) =>
+      _preferences.setInt(_currentAccountKey, id);
   static const _unreadKey = 'sms_unread';
   static const _patternsKey = 'message_patterns';
   // Written by earlier versions: only the count and the latest body.

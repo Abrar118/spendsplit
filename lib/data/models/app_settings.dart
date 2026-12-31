@@ -1,4 +1,5 @@
 import '../../features/sms_import/message_pattern.dart';
+import 'accounts.dart';
 
 /// The most unread bank messages kept for a later pattern.
 const maxUnread = 50;
@@ -32,6 +33,7 @@ class AppSettings {
     this.unread = const [],
     this.messagePatterns = const [],
     this.accountBankBalances = const {},
+    this.currentAccountId = mainAccountId,
     String? cardNumber,
   }) : cardNumber = _normalizeCardNumber(cardNumber);
 
@@ -59,6 +61,9 @@ class AppSettings {
 
   /// The same for the other accounts, by account id.
   final Map<int, BankBalance> accountBankBalances;
+
+  /// The account for day-to-day spending; the others hold savings.
+  final int currentAccountId;
 
   /// Bank messages that looked like transactions but didn't parse. A growing
   /// list means a bank changed its wording.
@@ -89,6 +94,7 @@ class AppSettings {
     List<UnreadMessage>? unread,
     List<MessagePattern>? messagePatterns,
     Map<int, BankBalance>? accountBankBalances,
+    int? currentAccountId,
   }) {
     return AppSettings(
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,
@@ -109,6 +115,7 @@ class AppSettings {
       unread: unread ?? this.unread,
       messagePatterns: messagePatterns ?? this.messagePatterns,
       accountBankBalances: accountBankBalances ?? this.accountBankBalances,
+      currentAccountId: currentAccountId ?? this.currentAccountId,
     );
   }
 

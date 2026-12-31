@@ -14,6 +14,7 @@ import '../../../core/widgets/shimmer_skeleton.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/accounts.dart';
 import '../../../providers/providers.dart';
+import '../../accounts/widgets/account_switcher.dart';
 import '../../sms_import/providers/sms_providers.dart';
 import '../widgets/add_transaction_sheet.dart';
 import '../widgets/filter_bottom_sheet.dart';
@@ -26,13 +27,11 @@ class TransactionsScreen extends ConsumerStatefulWidget {
     this.initialMonth,
     this.initialCategoryId,
     this.initialReviewOnly = false,
-    this.initialAccountId,
   });
 
   final DateTime? initialMonth;
   final int? initialCategoryId;
   final bool initialReviewOnly;
-  final int? initialAccountId;
 
   @override
   ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
@@ -44,7 +43,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       const TransactionAdvancedFilters();
   int _visibleCount = 40;
   bool _showSearch = false;
-  int? _accountId;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -55,7 +53,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       categoryId: widget.initialCategoryId,
     );
     if (widget.initialReviewOnly) _quickFilter = TransactionQuickFilter.review;
-    _accountId = widget.initialAccountId;
     _searchController.addListener(() {
       setState(() {
         _visibleCount = 40;
@@ -82,9 +79,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     if (widget.initialReviewOnly && !oldWidget.initialReviewOnly) {
       _quickFilter = TransactionQuickFilter.review;
     }
-    if (oldWidget.initialAccountId != widget.initialAccountId) {
-      _accountId = widget.initialAccountId;
-    }
   }
 
   @override
@@ -103,10 +97,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final accountNames = accounts.length < 2
         ? const <int, String>{}
         : {for (final account in accounts) account.id: account.name};
-    // A deleted account no longer filters anything.
-    if (accounts.isNotEmpty && !accountNames.containsKey(_accountId)) {
-      _accountId = null;
-    }
+    ref.watch(viewedAccountIdProvider);
 
     return LargeTitlePage(
       title: 'History',
@@ -153,16 +144,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     });
                   },
                 ),
-                if (accountNames[_accountId] case final name?) ...[
+                if (accountNames.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: InputChip(
-                      label: Text(name),
-                      deleteButtonTooltipMessage: 'Show every account',
-                      onDeleted: () => setState(() => _accountId = null),
-                    ),
-                  ),
+                  const AccountSwitcher(),
                 ],
                 if (_showSearch) ...[
                   const SizedBox(height: 12),
@@ -358,8 +342,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       _quickFilter = TransactionQuickFilter.all;
       _advancedFilters = const TransactionAdvancedFilters();
       _showSearch = false;
-      _accountId = null;
     });
+    ref.read(selectedAccountProvider.notifier).state = null;
   }
 
   List<TransactionsTableData> _applyFilters(
@@ -367,6 +351,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     Map<int, CategoriesTableData> categoriesById,
   ) {
     final query = _searchController.text.trim().toLowerCase();
+    final accountId = ref.read(viewedAccountIdProvider);
 
     return transactions.where((transaction) {
       final type = TransactionType.fromDbValue(transaction.type);
@@ -383,7 +368,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
       if (!matchesQuickFilter) return false;
 
-      if (_accountId != null && accountOf(transaction) != _accountId) {
+      if (accountId != null && accountOf(transaction) != accountId) {
         return false;
       }
 

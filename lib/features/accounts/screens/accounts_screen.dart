@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spendsplit/core/icons/lucide_icons.dart';
 
+import '../../../core/constants/enums.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -12,7 +13,8 @@ import '../../../data/database/app_database.dart';
 import '../../../data/models/accounts.dart';
 import '../../../providers/providers.dart';
 
-/// Add, rename and remove bank accounts.
+/// Add, rename and remove bank accounts, pick the Current one, and say which
+/// messages each one gets.
 class AccountsScreen extends ConsumerWidget {
   const AccountsScreen({super.key});
 
@@ -20,6 +22,7 @@ class AccountsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final balances = ref.watch(accountBalancesProvider);
+    final currentId = ref.watch(currentAccountIdProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -49,6 +52,15 @@ class AccountsScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
+            if (balances.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: Text(
+                  'Combined balance '
+                  '${formatBdtAmount(balances.fold(0.0, (sum, b) => sum + b.balance))}',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
             for (final item in balances)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -67,9 +79,8 @@ class AccountsScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                item.account.digits.isEmpty
-                                    ? 'No account digits'
-                                    : 'Ends in ${item.account.digits}',
+                                '${item.account.id == currentId ? 'Current' : 'Savings'}'
+                                ' · ${_routing(item.account, item.account.id == currentId)}',
                                 style: theme.textTheme.bodySmall,
                               ),
                             ],
@@ -91,10 +102,34 @@ class AccountsScreen extends ConsumerWidget {
               icon: const Icon(LucideIcons.plus, size: 18),
               label: const Text('Add account'),
             ),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'A text or email goes to the account whose digits it shows. A '
+              'message format can name its own account. Anything else goes to '
+              'the Current account.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.textTertiary,
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => context.push(AppRoute.messagePatterns.path),
+                child: const Text('Message formats'),
+              ),
+            ),
           ],
         ),
       ),
     );
+  }
+
+  String _routing(AccountsTableData account, bool current) {
+    final digits = savedDigits(account.digits).join(', ');
+    if (digits.isEmpty) {
+      return current ? 'gets unmatched messages' : 'no message digits';
+    }
+    return 'messages ending $digits${current ? ' and unmatched' : ''}';
   }
 
   Future<void> _edit(
@@ -124,13 +159,22 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
   late final TextEditingController _digits;
   late final TextEditingController _opening;
   String? _nameError;
+  String? _digitsError;
+  late bool _current;
 
   bool get _isMain => widget.account?.id == mainAccountId;
+
+  /// Exactly one account is Current, so it can only be moved, not turned off.
+  bool get _wasCurrent =>
+      widget.account?.id != null &&
+      widget.account!.id == ref.read(currentAccountIdProvider);
 
   @override
   void initState() {
     super.initState();
     final account = widget.account;
+    _current =
+        account != null && account.id == ref.read(currentAccountIdProvider);
     final opening = _isMain
         ? ref.read(appSettingsProvider).initialBalance
         : account?.openingBalance ?? 0;
@@ -173,12 +217,14 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
             const SizedBox(height: AppSpacing.md),
             TextField(
               controller: _digits,
-              keyboardType: TextInputType.number,
-              maxLength: 4,
-              decoration: const InputDecoration(
-                labelText: 'Last digits in bank messages',
-                helperText: 'For AC No 012***345, type 345',
-                counterText: '',
+              // Numbers and punctuation, for the comma.
+              keyboardType: const TextInputType.numberWithOptions(signed: true),
+              decoration: InputDecoration(
+                labelText: 'Last digits in its texts and emails',
+                helperText: 'For 012***345 type 345. Several: 345, 812',
+                helperMaxLines: 2,
+                errorText: _digitsError,
+                errorMaxLines: 2,
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -193,6 +239,20 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
                 prefixText: '৳ ',
                 helperText: 'Before your first entry in it',
               ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Current account'),
+              subtitle: Text(
+                _wasCurrent
+                    ? 'To change it, switch this on for another account'
+                    : 'For day-to-day spending. The others are savings',
+              ),
+              value: _current,
+              onChanged: _wasCurrent
+                  ? null
+                  : (value) => setState(() => _current = value),
             ),
           ],
         ),
@@ -219,7 +279,23 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
       setState(() => _nameError = 'Give the account a name');
       return;
     }
-    final digits = _digits.text.replaceAll(RegExp(r'\D'), '');
+    final groups = savedDigits(_digits.text).toList();
+    if (groups.any((g) => g.length < 3)) {
+      setState(() => _digitsError = 'Use at least 3 digits');
+      return;
+    }
+    // Two accounts with the same digits would match neither.
+    for (final other in ref.read(accountsProvider).valueOrNull ?? const []) {
+      if (other.id == widget.account?.id) continue;
+      final taken = groups.where((g) => sameAccountDigits(other.digits, g));
+      if (taken.isNotEmpty) {
+        setState(
+          () => _digitsError = '${other.name} already uses ${taken.first}',
+        );
+        return;
+      }
+    }
+    final digits = groups.join(', ');
     final opening = double.tryParse(_opening.text.trim()) ?? 0;
     final repository = ref.read(accountRepositoryProvider);
     final settings = ref.read(appSettingsProvider.notifier);
@@ -227,11 +303,12 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
     final account = widget.account;
 
     if (account == null) {
-      await repository.create(
+      final id = await repository.create(
         name: name,
         digits: digits,
         openingBalance: opening,
       );
+      if (_current) await settings.setCurrentAccountId(id);
     } else {
       await repository.update(
         account.copyWith(
@@ -242,6 +319,7 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
         ),
       );
       if (_isMain) await settings.setInitialBalance(opening);
+      if (_current) await settings.setCurrentAccountId(account.id);
     }
     navigator.pop();
   }
@@ -249,6 +327,14 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
   Future<void> _delete(AccountsTableData account) async {
     final repository = ref.read(accountRepositoryProvider);
     final navigator = Navigator.of(context);
+    final settings = ref.read(appSettingsProvider.notifier);
+    final wasCurrent = _wasCurrent;
+    final mainName =
+        (ref.read(accountsProvider).valueOrNull ?? const [])
+            .where((a) => a.id == mainAccountId)
+            .map((a) => a.name)
+            .firstOrNull ??
+        'the first account';
     final count = await repository.entryCount(account.id);
     if (!mounted) return;
     final confirmed = await showDialog<bool>(
@@ -257,7 +343,7 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
         backgroundColor: AppColors.surfaceLight,
         title: Text('Delete ${account.name}?'),
         content: Text(
-          '${count == 0 ? 'It has no entries.' : 'Its $count ${count == 1 ? 'entry moves' : 'entries move'} to the main account.'}'
+          '${count == 0 ? 'It has no entries.' : 'Its $count ${count == 1 ? 'entry moves' : 'entries move'} to $mainName.'}'
           ' Its starting balance is removed.',
         ),
         actions: [
@@ -274,6 +360,8 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
     );
     if (confirmed != true) return;
     await repository.delete(account.id);
+    // A new account could reuse the id, so don't leave it pointing there.
+    if (wasCurrent) await settings.setCurrentAccountId(mainAccountId);
     navigator.pop();
   }
 }

@@ -179,6 +179,11 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(unread: kept);
   }
 
+  Future<void> setCurrentAccountId(int id) async {
+    await ref.read(settingsRepositoryProvider).setCurrentAccountId(id);
+    state = state.copyWith(currentAccountId: id);
+  }
+
   Future<void> setMessagePatterns(List<MessagePattern> patterns) async {
     await ref.read(settingsRepositoryProvider).setMessagePatterns(patterns);
     state = state.copyWith(messagePatterns: patterns);
@@ -312,15 +317,56 @@ final accountBalancesProvider = Provider<List<AccountBalance>>((ref) {
   );
 });
 
+/// The account picked on Home or History. Null is every account together.
+final selectedAccountProvider = StateProvider<int?>((ref) => null);
+
+/// [selectedAccountProvider], as long as there is still such a choice.
+final viewedAccountIdProvider = Provider<int?>((ref) {
+  final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+  final selected = ref.watch(selectedAccountProvider);
+  return accounts.length > 1 && accounts.any((a) => a.id == selected)
+      ? selected
+      : null;
+});
+
+final currentAccountIdProvider = Provider<int>((ref) {
+  final id = ref.watch(appSettingsProvider.select((s) => s.currentAccountId));
+  final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+  return accounts.isEmpty || accounts.any((a) => a.id == id)
+      ? id
+      : mainAccountId;
+});
+
+/// The savings accounts and what they started with.
+final savingsAccountsProvider = Provider<({Set<int> ids, double opening})>((
+  ref,
+) {
+  final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+  final ids = savingsAccountIds(accounts, ref.watch(currentAccountIdProvider));
+  final main = ref.watch(appSettingsProvider.select((s) => s.initialBalance));
+  return (
+    ids: ids,
+    opening: accounts
+        .where((a) => ids.contains(a.id))
+        .fold(
+          0.0,
+          (sum, a) => sum + (a.id == mainAccountId ? main : a.openingBalance),
+        ),
+  );
+});
+
 final balanceSummaryProvider = Provider<AsyncValue<BalanceSummary>>((ref) {
   final opening = ref.watch(openingBalanceProvider);
   final transactions = ref.watch(postedTransactionsProvider);
+  final savings = ref.watch(savingsAccountsProvider);
   if (!opening.hasValue) return const AsyncLoading();
 
   return transactions.whenData(
     (entries) => FinanceCalculators.balanceSummary(
       transactions: entries,
       initialBalance: opening.value!,
+      savingsAccounts: savings.ids,
+      savingsOpening: savings.opening,
     ),
   );
 });
@@ -328,12 +374,15 @@ final balanceSummaryProvider = Provider<AsyncValue<BalanceSummary>>((ref) {
 final balanceTrendProvider = Provider<AsyncValue<List<BalancePoint>>>((ref) {
   final transactions = ref.watch(postedTransactionsProvider);
   final opening = ref.watch(openingBalanceProvider);
+  final savings = ref.watch(savingsAccountsProvider);
   if (!opening.hasValue) return const AsyncLoading();
 
   return transactions.whenData(
     (entries) => FinanceCalculators.balanceTrend(
       transactions: entries,
       initialBalance: opening.value!,
+      savingsAccounts: savings.ids,
+      savingsOpening: savings.opening,
     ),
   );
 });

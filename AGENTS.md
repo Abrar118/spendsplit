@@ -7,7 +7,7 @@ guidance back into `CLAUDE.md`.
 ## Project Overview
 
 **SpendSplit** is a minimalist, offline-only mobile expense tracker built with
-Flutter. It splits a single bank account balance into Available (spendable) and
+Flutter. It splits your bank balance into Available (spendable) and
 Savings, with a dark glassmorphic UI, biometric lock, and an isolated USD
 spending tracker.
 
@@ -150,12 +150,16 @@ Drift, `schemaVersion` 9, seven tables: `accounts_table`, `transactions_table`,
 `account_id` (null = main account, id 1) and `is_transfer` (changes account
 balances; left out of spending and income figures). The main account's starting
 balance stays in the keystore; the others' are in `accounts_table`.
+One account is Current (`current_account` preference, default main); the rest
+are savings. Savings = max(goal deposits net, savings accounts' balance), so
+goal money is never counted twice, and Available = total − Savings.
+Monthly "Saved" still counts goal deposits only.
 Migrations are additive only — add a migration test for any schema change.
 
 SharedPreferences: `biometric_enabled`, `dollar_annual_limit`,
 `dollar_limit_year`, `monthly_expense_budget`, `recap_dismissed_month`,
 `sms_import_since`, `sms_seen_refs`, `bank_balance`, `bank_balance_at`,
-`bank_balances` (other accounts), `sms_unread` (messages no format could read,
+`bank_balances` (other accounts), `current_account`, `sms_unread` (messages no format could read,
 newest 50, never OTPs), `message_patterns`. `initial_balance` and
 `card_number` live in the platform keystore (`SecureStorageRepository`); the
 bootstrap removes any old plaintext copies, and on iOS clears the keystore on
@@ -273,6 +277,6 @@ Ideas and known-but-unfixed bugs: `docs/BACKLOG.md`.
 
 ## Out of Scope
 
-Cloud sync, multiple accounts, push notifications/reminders, recurring
+Cloud sync, push notifications/reminders, recurring
 transactions (the monthly-template checklist is the substitute), currency
 conversion, light mode, onboarding tutorial.
