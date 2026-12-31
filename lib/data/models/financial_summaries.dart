@@ -279,6 +279,7 @@ abstract final class FinanceCalculators {
   static MonthlyFinanceSummary monthlySummary({
     required Iterable<TransactionsTableData> transactions,
     required DateTime month,
+    Set<int> savingsAccounts = const {},
   }) {
     final scoped = transactions.where(
       (entry) => !entry.isTransfer && _isSameMonth(entry.date, month),
@@ -288,10 +289,27 @@ abstract final class FinanceCalculators {
       month: DateTime(month.year, month.month),
       income: _sumByType(scoped, const {'income'}),
       expenses: _sumByType(scoped, const {'expense'}),
-      saved:
-          _sumByType(scoped, const {'savings_deposit'}) -
-          _sumByType(scoped, const {'savings_withdrawal'}),
+      saved: _monthSaved(
+        _sumByType(scoped, const {'savings_deposit'}) -
+            _sumByType(scoped, const {'savings_withdrawal'}),
+        transactions
+            .where(
+              (entry) =>
+                  entry.isTransfer &&
+                  savingsAccounts.contains(accountOf(entry)) &&
+                  _isSameMonth(entry.date, month),
+            )
+            .fold(0.0, (sum, entry) => sum + _flow(entry)),
+      ),
     );
+  }
+
+  /// Goal deposits and money moved into savings accounts can be the same
+  /// money, so a month that has both counts the larger, not the sum.
+  static double _monthSaved(double setAside, double movedIn) {
+    if (movedIn == 0) return setAside;
+    if (setAside == 0) return movedIn;
+    return setAside > movedIn ? setAside : movedIn;
   }
 
   static DollarTrackerSummary dollarSummary({
@@ -451,15 +469,18 @@ abstract final class FinanceCalculators {
     required Iterable<CategoriesTableData> categories,
     required DateTime month,
     Map<int, double> categoryBudgets = const {},
+    Set<int> savingsAccounts = const {},
   }) {
     final normalizedMonth = DateTime(month.year, month.month);
     final currentSummary = monthlySummary(
       transactions: transactions,
       month: normalizedMonth,
+      savingsAccounts: savingsAccounts,
     );
     final previousSummary = monthlySummary(
       transactions: transactions,
       month: DateTime(normalizedMonth.year, normalizedMonth.month - 1),
+      savingsAccounts: savingsAccounts,
     );
     final scopedTransactions = transactions
         .where(
@@ -582,12 +603,14 @@ abstract final class FinanceCalculators {
     required Iterable<CategoriesTableData> categories,
     Map<int, double> categoryBudgets = const {},
     double monthlyExpenseBudget = 0,
+    Set<int> savingsAccounts = const {},
   }) {
     final analytics = monthlyAnalytics(
       transactions: transactions,
       categories: categories,
       month: month,
       categoryBudgets: categoryBudgets,
+      savingsAccounts: savingsAccounts,
     );
     final expenses = analytics.summary.expenses;
 

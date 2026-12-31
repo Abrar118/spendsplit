@@ -156,7 +156,8 @@ balance stays in the keystore; the others' are in `accounts_table`.
 One account is Current (`current_account` preference, default main); the rest
 are savings. Savings = max(goal deposits net, savings accounts' balance), so
 goal money is never counted twice, and Available = total − Savings.
-Monthly "Saved" still counts goal deposits only.
+A month's "Saved" is the larger of goal deposits and transfers into savings
+accounts; goal forecasts still use goal deposits only.
 Migrations are additive only — add a migration test for any schema change.
 
 SharedPreferences: `biometric_enabled`, `dollar_annual_limit`,
