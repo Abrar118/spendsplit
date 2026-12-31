@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'bootstrap.dart';
+import 'core/constants/enums.dart';
 import 'features/home_sync/home_sync_providers.dart';
 import 'features/widget/widget_data_service.dart';
 import 'providers/providers.dart';
