@@ -6,6 +6,7 @@ import '../../data/database/app_database.dart';
 import '../../data/models/accounts.dart';
 import '../../data/models/app_settings.dart';
 import 'message_pattern.dart';
+import 'message_twin.dart';
 import 'sms_parser.dart';
 
 /// One row from the phone's SMS inbox.
@@ -165,13 +166,34 @@ Future<SmsImportResult> importSmsMessages(
         }
       }
 
+      final type = parsed.isCredit
+          ? TransactionType.income.dbValue
+          : TransactionType.expense.dbValue;
+      final known = await (db.select(
+        db.transactionsTable,
+      )..where((t) => t.smsRef.equals(sms.ref))).getSingleOrNull();
+      if (known != null) continue;
+      // Its email may have been imported first: then it's the same entry.
+      final twin = await findTwin(
+        db,
+        fromEmail: false,
+        type: type,
+        amount: parsed.amount,
+        accountId: accountId,
+        date: parsed.dateTime,
+      );
+      if (twin != null) {
+        await (db.update(db.transactionsTable)
+              ..where((t) => t.id.equals(twin.id)))
+            .write(TransactionsTableCompanion(smsRef: Value(sms.ref)));
+        continue;
+      }
+
       final row = await db
           .into(db.transactionsTable)
           .insertReturningOrNull(
             TransactionsTableCompanion.insert(
-              type: parsed.isCredit
-                  ? TransactionType.income.dbValue
-                  : TransactionType.expense.dbValue,
+              type: type,
               amount: parsed.amount,
               categoryId: Value(parsed.isCredit ? null : other?.id),
               source: Value(

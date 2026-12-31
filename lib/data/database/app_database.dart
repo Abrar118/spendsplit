@@ -47,7 +47,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase({QueryExecutor? executor}) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -168,6 +168,10 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(accountsTable);
         await m.addColumn(transactionsTable, transactionsTable.accountId);
         await m.addColumn(transactionsTable, transactionsTable.isTransfer);
+      }
+      if (from < 10) {
+        await m.addColumn(transactionsTable, transactionsTable.emailId);
+        await m.createIndex(transactionsEmailId);
       }
     },
     beforeOpen: (_) async {

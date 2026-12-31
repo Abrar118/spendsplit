@@ -28,6 +28,7 @@ dependencies:
   modal_bottom_sheet: ^3.0.0
   shared_preferences: ^2.2.3
   flutter_secure_storage: ^9.2.4
+  crypto: ^3.0.7
   share_plus: ^10.1.4
   file_selector: ^1.0.3
   home_widget: ^0.7.0

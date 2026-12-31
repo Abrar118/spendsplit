@@ -59,6 +59,9 @@ a biometric lock and a separate USD spending tracker.
     its own account; anything else goes to Current.
   - Money moved between your accounts can be marked so it isn't counted as spending or
     income.
+- **Bank emails from Gmail** (iPhone): Trust Bank alert emails become entries too, and
+  a payment that sent both a text and an email is added once. This is the only part that
+  goes online, and only to Google. Setup is below.
 - **Bank message import**: debit and credit alerts become entries flagged for review,
   with a bank-balance check on Home.
   - Trust Bank alerts are read as they are. For another bank, or new wording, add a
@@ -86,12 +89,25 @@ Download the latest build from [Releases](https://github.com/Abrar118/spendsplit
 
 ---
 
+## Gmail setup (once)
+
+1. In the [Google Cloud console](https://console.cloud.google.com), create a project and
+   enable the **Gmail API** in it.
+2. Set up the OAuth consent screen (**External**), then press **Publish app**. While it
+   stays in testing, Google ends the sign-in after 7 days.
+3. Create an OAuth client of type **iOS** with bundle ID `com.abrar.spendsplit`, and
+   copy its client ID.
+4. In the app: Settings → Bank emails from Gmail → paste the ID → **Connect**. Google
+   warns that the app is unverified; continue, and leave Gmail access ticked.
+
+---
+
 ## Tech stack
 
 | Concern | Choice |
 |---|---|
 | State | Riverpod |
-| Database | Drift (SQLite), schema v9, additive migrations |
+| Database | Drift (SQLite), schema v10, additive migrations |
 | Navigation | GoRouter (ShellRoute + pushed routes) |
 | Charts | fl_chart |
 | Typography | Platform sans (SF Pro / Roboto) with tabular figures; Doto dot-grid numerals for hero figures |

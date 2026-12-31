@@ -188,6 +188,11 @@ abstract final class LucideIcons {
     fontFamily: 'Lucide',
     fontPackage: 'lucide_icons',
   );
+  static const mail = IconData(
+    0xf3b4,
+    fontFamily: 'Lucide',
+    fontPackage: 'lucide_icons',
+  );
   static const messageSquare = IconData(
     0xf3ce,
     fontFamily: 'Lucide',

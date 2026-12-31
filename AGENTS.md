@@ -142,11 +142,12 @@ and the session is locked.
 
 ## Data
 
-Drift, `schemaVersion` 9, seven tables: `accounts_table`, `transactions_table`,
+Drift, `schemaVersion` 10, seven tables: `accounts_table`, `transactions_table`,
 `categories_table`, `savings_goals_table`, `dollar_expenses_table`, `transaction_templates_table`
 (`use_count`, `is_monthly`), `category_budgets_table` (one `monthly_limit` per
 `category_id`). `transactions_table` carries `sms_ref` (unique;
 `<receive millis>|<SMS body>`, null for manual rows), `needs_review`,
+`email_id` (Gmail id of the matching alert email, unique),
 `account_id` (null = main account, id 1) and `is_transfer` (changes account
 balances; left out of spending and income figures). The main account's starting
 balance stays in the keystore; the others' are in `accounts_table`.
@@ -204,6 +205,13 @@ or reverse the full amount; never cap at the target.
 
 ## Features
 
+- **Gmail import** (iOS only) — `features/gmail_import/`. The one part of the
+  app that uses the network: with the user's own iOS OAuth client ID, it signs
+  in (PKCE, `spendsplit/oauth` channel) with `gmail.readonly` and fetches only
+  `noreply@tblbd.com` "Transaction Alert" mail received after connecting, on
+  open/resume. The refresh token is in the keystore. A text and an email for
+  one payment share a row (`sms_import/message_twin.dart`: same account, type
+  and amount within 36 h). Emails carry no balance.
 - **Bank message formats** — `sms_import/message_pattern.dart` turns a marked
   sample into a regex; user formats are tried before the built-in Trust Bank
   parser. Saving one retries `sms_unread`.

@@ -19,6 +19,7 @@ import 'features/dollar_tracker/screens/dollar_tracker_screen.dart';
 import 'features/export/screens/export_data_screen.dart';
 import 'features/goals/screens/goal_detail_screen.dart';
 import 'features/goals/screens/goals_screen.dart';
+import 'features/gmail_import/gmail_controller.dart';
 import 'features/graphs/screens/graphs_screen.dart';
 import 'features/monthly/screens/monthly_screen.dart';
 import 'features/settings/screens/manage_categories_screen.dart';
@@ -242,6 +243,21 @@ class _SpendSplitAppState extends ConsumerState<SpendSplitApp>
     final count = await ref
         .read(smsImportRunnerProvider)
         .run(waitForNew: waitForNew);
+    _announce(count, 'SMS');
+    // After the texts, so an email finds the entry its text just made.
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      unawaited(
+        ref
+            .read(gmailProvider.notifier)
+            .sync()
+            .then((added) => _announce(added, 'Gmail')),
+      );
+    }
+    return count;
+  }
+
+  void _announce(int count, String from) {
+    if (!mounted) return;
     final locked =
         ref.read(appSettingsProvider).biometricEnabled &&
         !ref.read(appSessionUnlockedProvider);
@@ -249,12 +265,11 @@ class _SpendSplitAppState extends ConsumerState<SpendSplitApp>
       rootScaffoldMessengerKey.currentState?.showSnackBar(
         SnackBar(
           content: Text(
-            'Imported $count transaction${count == 1 ? '' : 's'} from SMS',
+            'Imported $count transaction${count == 1 ? '' : 's'} from $from',
           ),
         ),
       );
     }
-    return count;
   }
 
   @override

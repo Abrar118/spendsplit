@@ -132,7 +132,8 @@ class _ReviewCoupon extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Bank SMS${category == null ? '' : ' · $category'}',
+                  '${entry.smsRef == null ? 'Bank email' : 'Bank SMS'}'
+                  '${category == null ? '' : ' · $category'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall,

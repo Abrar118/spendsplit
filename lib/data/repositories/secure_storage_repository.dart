@@ -9,6 +9,7 @@ class SecureStorageRepository {
 
   static const _keyCardNumber = 'secure_card_number';
   static const _keyInitialBalance = 'secure_initial_balance';
+  static const _keyGmailToken = 'secure_gmail_refresh_token';
 
   Future<String> getCardNumber() async {
     return await _storage.read(key: _keyCardNumber) ?? '';
@@ -28,7 +29,14 @@ class SecureStorageRepository {
     await _storage.write(key: _keyInitialBalance, value: value.toString());
   }
 
+  Future<String?> getGmailToken() => _storage.read(key: _keyGmailToken);
+
+  Future<void> setGmailToken(String? value) => value == null
+      ? _storage.delete(key: _keyGmailToken)
+      : _storage.write(key: _keyGmailToken, value: value);
+
   Future<void> clear() async {
+    await _storage.delete(key: _keyGmailToken);
     await _storage.delete(key: _keyCardNumber);
     await _storage.delete(key: _keyInitialBalance);
   }
