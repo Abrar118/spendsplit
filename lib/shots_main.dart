@@ -1,11 +1,12 @@
 // Screenshot run only, never merged. Fills the app with made-up data and opens
-// the screen named by the SHOT environment variable.
+// the screen named in Documents/shot.txt.
 import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'bootstrap.dart';
@@ -23,7 +24,9 @@ const _sample =
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
-  final shot = Platform.environment['SHOT'] ?? 'home';
+  final documents = await getApplicationDocumentsDirectory();
+  final file = File('${documents.path}/shot.txt');
+  final shot = file.existsSync() ? file.readAsStringSync().trim() : 'home';
   final container = ProviderContainer(overrides: await bootstrapOverrides());
   await _seed(container);
   runApp(

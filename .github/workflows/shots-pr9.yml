@@ -39,12 +39,15 @@ jobs:
           sleep 40
           for shot in home home_current home_savings history history_savings accounts account_edit add_transfer formats format_editor settings; do
             xcrun simctl terminate "$device" "$id" || true
-            SIMCTL_CHILD_SHOT=$shot xcrun simctl launch "$device" "$id"
+            echo "$shot" > "$(xcrun simctl get_app_container "$device" "$id" data)/Documents/shot.txt"
+            xcrun simctl launch "$device" "$id"
             sleep 14
             xcrun simctl io "$device" screenshot "shots/$shot.png"
           done
       - name: Put the pictures on this branch
         run: |
+          # A picture for every screen, and not one screen eleven times.
+          [ "$(md5 -q shots/*.png | sort -u | wc -l)" -gt 8 ]
           git add shots
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
