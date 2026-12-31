@@ -4,8 +4,9 @@ A minimalist, **offline-only** expense tracker for iOS and Android, built with F
 It splits one bank-account balance into **Available** (spendable) and **Savings**, with
 a biometric lock and a separate USD spending tracker.
 
-> No cloud, no accounts, no sync. All data lives on the device (SQLite), and sensitive
-> settings are kept in the platform keystore. The home-screen widget is Android-only
+> No cloud and no accounts. All data lives on the device (SQLite), and sensitive
+> settings are kept in the platform keystore. The one thing that sends data out is
+> the optional [Home sync](#home-sync-iphone) to your own computer. The home-screen widget is Android-only
 > for now.
 
 ---
@@ -76,6 +77,18 @@ model's response. Use Model needs an Apple Intelligence iPhone.
 With the app lock on, Siri adds entries but does not read amounts back. Siri
 does not touch the app lock, card number, starting balance, SMS import
 settings, or backup and restore.
+
+## Home sync (iPhone)
+
+Settings > **Home sync** sends a copy of your data to a small receiver on your
+own computer, so a local AI can report on it. It is off until you enter the
+receiver's address and code. It sends when the app is opened, after changes and
+when you leave it, so the computer has the data as of the last successful send.
+Changes made through Siri while the app is closed go with the next send.
+
+The receiver takes `POST /spendsplit` with the code in the `x-sync-code` header.
+Plain `http` is accepted only for home-network and Tailscale addresses. The copy leaves out the card number and the stored SMS text, and Restore
+refuses it.
 
 ## Install
 
