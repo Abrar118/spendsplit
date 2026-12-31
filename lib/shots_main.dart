@@ -1,11 +1,12 @@
 // Screenshot run only, never merged. Fills the app with made-up data and opens
-// the screen named by the SHOT environment variable.
+// the screen named in Documents/shot.txt.
 import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'bootstrap.dart';
@@ -23,7 +24,9 @@ const _sample =
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
-  final shot = Platform.environment['SHOT'] ?? 'home';
+  final documents = await getApplicationDocumentsDirectory();
+  final file = File('${documents.path}/shot.txt');
+  final shot = file.existsSync() ? file.readAsStringSync().trim() : 'home';
   final container = ProviderContainer(overrides: await bootstrapOverrides());
   await _seed(container);
   runApp(
@@ -101,14 +104,21 @@ Future<void> _seed(ProviderContainer container) async {
   await add('expense', 15000, 70, 'To DPS', transfer: true);
   await add('income', 15000, 70, 'From Everyday', account: dps, transfer: true);
   await add('expense', 640, 20, 'Cafe', categoryName: 'Food');
-  await add(
-    'expense',
-    890,
-    5,
-    'POS Txn',
-    categoryName: 'Other',
-    sms: 'sample|POS Txn',
-  );
+  Future<void> mail(double amount, int hoursAgo, String shop, String name) =>
+      db.transactionDao.insertTransaction(
+        TransactionsTableCompanion.insert(
+          type: 'expense',
+          amount: amount,
+          date: now.subtract(Duration(hours: hoursAgo)),
+          note: Value(shop),
+          merchant: Value(shop),
+          categoryId: Value(category(name)),
+          emailId: Value('sample-$hoursAgo'),
+          needsReview: const Value(true),
+        ),
+      );
+  await mail(890, 5, 'SAMPLE PHARMACY', 'Health');
+  await mail(460, 3, 'SAMPLE CAFE', 'Food');
 }
 
 Future<void> _open(ProviderContainer container, String shot) async {
