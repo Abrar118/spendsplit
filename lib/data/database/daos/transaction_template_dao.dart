@@ -10,15 +10,18 @@ class TransactionTemplateDao extends DatabaseAccessor<AppDatabase>
     with _$TransactionTemplateDaoMixin {
   TransactionTemplateDao(super.attachedDatabase);
 
-  Stream<List<TransactionTemplatesTableData>> watchTemplates() => (select(
-    transactionTemplatesTable,
-  )..orderBy([(t) => OrderingTerm.asc(t.name)])).watch();
+  Stream<List<TransactionTemplatesTableData>> watchTemplates() =>
+      (select(transactionTemplatesTable)
+            ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+          .watch();
 
   Future<int> insertTemplate(TransactionTemplatesTableCompanion entry) =>
       into(transactionTemplatesTable).insert(entry);
 
   Future<int> deleteTemplateById(int id) =>
-      (delete(transactionTemplatesTable)..where((t) => t.id.equals(id))).go();
+      (delete(transactionTemplatesTable)
+            ..where((t) => t.id.equals(id)))
+          .go();
 
   Future<void> markUsed(int id) async {
     await customUpdate(

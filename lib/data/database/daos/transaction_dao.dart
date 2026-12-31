@@ -57,9 +57,10 @@ class TransactionDao extends DatabaseAccessor<AppDatabase>
   /// Re-inserts a complete row preserving its original ID.
   /// Used for undo-delete to maintain identity.
   Future<void> insertTransactionWithId(TransactionsTableData entry) {
-    return into(
-      transactionsTable,
-    ).insert(entry.toCompanion(true), mode: InsertMode.insertOrReplace);
+    return into(transactionsTable).insert(
+      entry.toCompanion(true),
+      mode: InsertMode.insertOrReplace,
+    );
   }
 
   Future<bool> updateTransaction(TransactionsTableData entry) {
