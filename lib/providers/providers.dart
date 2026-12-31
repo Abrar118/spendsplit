@@ -391,11 +391,13 @@ final currentMonthSummaryProvider = Provider<AsyncValue<MonthlyFinanceSummary>>(
   (ref) {
     final transactions = ref.watch(postedTransactionsProvider);
     final month = DateTime.now();
+    final savings = ref.watch(savingsAccountsProvider).ids;
 
     return transactions.whenData(
       (entries) => FinanceCalculators.monthlySummary(
         transactions: entries,
         month: month,
+        savingsAccounts: savings,
       ),
     );
   },
@@ -404,11 +406,13 @@ final currentMonthSummaryProvider = Provider<AsyncValue<MonthlyFinanceSummary>>(
 final monthlySummaryProvider =
     Provider.family<AsyncValue<MonthlyFinanceSummary>, DateTime>((ref, month) {
       final transactions = ref.watch(postedTransactionsProvider);
+      final savings = ref.watch(savingsAccountsProvider).ids;
 
       return transactions.whenData(
         (entries) => FinanceCalculators.monthlySummary(
           transactions: entries,
           month: month,
+          savingsAccounts: savings,
         ),
       );
     });
@@ -446,6 +450,7 @@ final monthlyAnalyticsProvider =
           categories: categories.value!,
           month: month,
           categoryBudgets: budgets,
+          savingsAccounts: ref.watch(savingsAccountsProvider).ids,
         ),
       );
     });
@@ -570,6 +575,7 @@ final monthRecapProvider = Provider<AsyncValue<MonthRecap>>((ref) {
       categories: categories.value!,
       categoryBudgets: budgets,
       monthlyExpenseBudget: settings.monthlyExpenseBudget,
+      savingsAccounts: ref.watch(savingsAccountsProvider).ids,
     ),
   );
 });
