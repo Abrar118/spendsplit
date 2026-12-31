@@ -20,6 +20,7 @@ class TransactionTile extends StatelessWidget {
     required this.onDelete,
     this.onLongPress,
     this.onSaveAsTemplate,
+    this.accountName,
     super.key,
   });
 
@@ -30,10 +31,13 @@ class TransactionTile extends StatelessWidget {
   final VoidCallback? onLongPress;
   final VoidCallback? onSaveAsTemplate;
 
+  /// Shown when there are several accounts.
+  final String? accountName;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final p = _presentationFor(transaction, category);
+    final p = _presentationFor(transaction, category, accountName);
     final upcoming = transaction.date.isAfter(DateTime.now());
     final time = DateFormat('h:mm').format(transaction.date);
     final meridiem = DateFormat('a').format(transaction.date).toLowerCase();
@@ -165,6 +169,7 @@ class _TransactionPresentation {
 _TransactionPresentation _presentationFor(
   TransactionsTableData transaction,
   CategoriesTableData? category,
+  String? accountName,
 ) {
   final type = TransactionType.fromDbValue(transaction.type);
   final note = transaction.note?.trim();
@@ -172,13 +177,25 @@ _TransactionPresentation _presentationFor(
   final amount = formatBdtExact(transaction.amount);
   // Imported rows name their source until the user writes a note.
   final fromSms = transaction.smsRef != null;
+  String sub(String text) =>
+      accountName == null ? text : '$text · $accountName';
+
+  if (transaction.isTransfer) {
+    final into = type == TransactionType.income;
+    return _TransactionPresentation(
+      title: hasNote ? note : 'Between my accounts',
+      subtitle: sub(into ? 'Transfer in' : 'Transfer out'),
+      amountText: '${into ? '+' : '−'}$amount',
+      amountColor: AppColors.textSecondary,
+    );
+  }
 
   switch (type) {
     case TransactionType.expense:
       final categoryName = category?.name ?? 'Expense';
       return _TransactionPresentation(
         title: hasNote ? note : (fromSms ? 'Card debit' : categoryName),
-        subtitle: fromSms ? 'Trust Bank SMS · $categoryName' : categoryName,
+        subtitle: sub(fromSms ? 'Bank SMS · $categoryName' : categoryName),
         amountText: '−$amount',
         amountColor: AppColors.textPrimary,
         marker: category == null ? null : categoryColor(category.color),
@@ -191,7 +208,7 @@ _TransactionPresentation _presentationFor(
       };
       return _TransactionPresentation(
         title: hasNote ? note : (fromSms ? 'Card credit' : sourceLabel),
-        subtitle: fromSms ? 'Trust Bank SMS · $sourceLabel' : sourceLabel,
+        subtitle: sub(fromSms ? 'Bank SMS · $sourceLabel' : sourceLabel),
         amountText: '+$amount',
         amountColor: AppColors.income,
       );

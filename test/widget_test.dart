@@ -100,6 +100,7 @@ void main() {
                     date: DateTime(now.year, now.month, 3),
                     createdAt: now,
                     needsReview: false,
+                    isTransfer: false,
                   ),
                   TransactionsTableData(
                     id: 2,
@@ -108,6 +109,7 @@ void main() {
                     date: DateTime(now.year, now.month, 4),
                     createdAt: now,
                     needsReview: false,
+                    isTransfer: false,
                   ),
                 ],
               ),

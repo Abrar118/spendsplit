@@ -5,10 +5,11 @@ import 'package:spendsplit/core/icons/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/panel.dart';
+import '../../../data/models/accounts.dart';
 import '../../../providers/providers.dart';
 import '../../sms_import/providers/sms_providers.dart';
 
-/// Shown when the latest Trust Bank SMS balance disagrees with the app.
+/// Shown when a bank message's balance disagrees with the app.
 class BankReconcileCard extends ConsumerWidget {
   const BankReconcileCard({super.key});
 
@@ -27,7 +28,16 @@ class BankReconcileCard extends ConsumerWidget {
             children: [
               const Icon(LucideIcons.scale, color: AppColors.warning, size: 18),
               const SizedBox(width: 10),
-              Text('Balance check', style: theme.textTheme.titleMedium),
+              Flexible(
+                child: Text(
+                  r.accountName == null
+                      ? 'Balance check'
+                      : 'Balance check · ${r.accountName}',
+                  style: theme.textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -49,16 +59,31 @@ class BankReconcileCard extends ConsumerWidget {
             child: TextButton(
               onPressed: () async {
                 final messenger = ScaffoldMessenger.of(context);
-                final controller = ref.read(appSettingsProvider.notifier);
-                final previous = ref.read(appSettingsProvider).initialBalance;
-                await controller.setInitialBalance(previous + r.diff);
+                final Future<void> Function(double) save;
+                final double previous;
+                if (r.accountId == mainAccountId) {
+                  previous = ref.read(appSettingsProvider).initialBalance;
+                  save = ref
+                      .read(appSettingsProvider.notifier)
+                      .setInitialBalance;
+                } else {
+                  final accounts = ref.read(accountRepositoryProvider);
+                  final account = ref
+                      .read(accountsProvider)
+                      .value!
+                      .firstWhere((a) => a.id == r.accountId);
+                  previous = account.openingBalance;
+                  save = (value) =>
+                      accounts.update(account.copyWith(openingBalance: value));
+                }
+                await save(previous + r.diff);
                 messenger.showSnackBar(
                   SnackBar(
                     content: const Text('Start balance adjusted'),
                     duration: const Duration(seconds: 3),
                     action: SnackBarAction(
                       label: 'Undo',
-                      onPressed: () => controller.setInitialBalance(previous),
+                      onPressed: () => save(previous),
                     ),
                   ),
                 );

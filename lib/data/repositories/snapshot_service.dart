@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../database/app_database.dart';
+import '../models/accounts.dart';
 
 class SnapshotImportCounts {
   int categories = 0;
@@ -10,7 +11,11 @@ class SnapshotImportCounts {
   int transactionTemplates = 0;
   int categoryBudgets = 0;
 
+  /// Accounts besides the main one.
+  int accounts = 0;
+
   int get total =>
+      accounts +
       categories +
       transactions +
       savingsGoals +
@@ -19,7 +24,7 @@ class SnapshotImportCounts {
       categoryBudgets;
 }
 
-/// Full-database export/restore. Only touches the six Drift tables; the
+/// Full-database export/restore. Only touches the seven Drift tables; the
 /// caller layers `AppSettings` on top for a complete backup.
 class SnapshotService {
   const SnapshotService(this._db);
@@ -28,6 +33,9 @@ class SnapshotService {
 
   Future<Map<String, dynamic>> exportTables() async {
     return {
+      'accounts': (await _db.select(_db.accountsTable).get())
+          .map((e) => e.toJson())
+          .toList(),
       'categories': (await _db.select(_db.categoriesTable).get())
           .map((e) => e.toJson())
           .toList(),
@@ -67,6 +75,17 @@ class SnapshotService {
       await _db.delete(_db.categoryBudgetsTable).go();
       await _db.delete(_db.savingsGoalsTable).go();
       await _db.delete(_db.categoriesTable).go();
+      await _db.delete(_db.accountsTable).go();
+
+      for (final j in rows('accounts')) {
+        final account = AccountsTableData.fromJson(j);
+        await _db
+            .into(_db.accountsTable)
+            .insert(account, mode: InsertMode.insertOrReplace);
+        if (account.id != mainAccountId) counts.accounts++;
+      }
+      // Backups from before there were accounts have none.
+      await _db.ensureMainAccount();
 
       for (final j in rows('categories')) {
         await _db
@@ -90,11 +109,13 @@ class SnapshotService {
         await _db
             .into(_db.transactionsTable)
             .insert(
-              // Pre-v8 backups lack these keys; Drift's fromJson<bool> throws
+              // Older backups lack these keys; Drift's fromJson<bool> throws
               // on a missing non-null field before the DB default applies.
               TransactionsTableData.fromJson({
                 'smsRef': null,
                 'needsReview': false,
+                'accountId': null,
+                'isTransfer': false,
                 ...j,
               }),
               mode: InsertMode.insertOrReplace,
@@ -141,6 +162,10 @@ class SnapshotService {
           'AND category_id NOT IN (SELECT id FROM categories_table)',
         );
       }
+      await _db.customStatement(
+        'UPDATE transactions_table SET account_id = NULL '
+        'WHERE account_id NOT IN (SELECT id FROM accounts_table)',
+      );
       await _db.customStatement(
         'UPDATE sqlite_sequence SET seq = MAX(seq, '
         '(SELECT COALESCE(MAX(category_id), 0) FROM dollar_expenses_table)) '

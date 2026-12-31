@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/enums.dart';
+import '../../features/sms_import/message_pattern.dart';
 import '../models/app_settings.dart';
 
 class SettingsRepository {
@@ -25,8 +28,9 @@ class SettingsRepository {
       recapDismissedMonth: _preferences.getString('recap_dismissed_month'),
       smsImportSince: _preferences.getInt(_smsImportSinceKey),
       smsSeenRefs: _preferences.getStringList(_smsSeenRefsKey) ?? const [],
-      smsUnparsedCount: _preferences.getInt(_smsUnparsedCountKey) ?? 0,
-      smsUnparsedLatest: _preferences.getString(_smsUnparsedLatestKey),
+      unread: _loadUnread(),
+      messagePatterns: _loadPatterns(),
+      accountBankBalances: _loadAccountBankBalances(),
       bankBalance: _preferences.getDouble(_bankBalanceKey),
       bankBalanceAt: DateTime.tryParse(
         _preferences.getString(_bankBalanceAtKey) ?? '',
@@ -68,17 +72,85 @@ class SettingsRepository {
   static const _smsSeenRefsKey = 'sms_seen_refs';
   static const _bankBalanceKey = 'bank_balance';
   static const _bankBalanceAtKey = 'bank_balance_at';
+  static const _accountBankBalancesKey = 'bank_balances';
+  static const _unreadKey = 'sms_unread';
+  static const _patternsKey = 'message_patterns';
+  // Written by earlier versions: only the count and the latest body.
   static const _smsUnparsedCountKey = 'sms_unparsed_count';
   static const _smsUnparsedLatestKey = 'sms_unparsed_latest';
 
-  Future<void> setSmsUnparsed(int count, String? latest) async {
-    if (count == 0 || latest == null) {
-      await _preferences.remove(_smsUnparsedCountKey);
-      await _preferences.remove(_smsUnparsedLatestKey);
-      return;
+  /// A damaged value is read as nothing rather than stopping the app.
+  T _decode<T>(String? raw, T Function(Object? json) read, T fallback) {
+    if (raw == null) return fallback;
+    try {
+      return read(jsonDecode(raw));
+    } catch (_) {
+      return fallback;
     }
-    await _preferences.setInt(_smsUnparsedCountKey, count);
-    await _preferences.setString(_smsUnparsedLatestKey, latest);
+  }
+
+  List<UnreadMessage> _loadUnread() {
+    final old = _preferences.getString(_smsUnparsedLatestKey);
+    return _decode(
+      _preferences.getString(_unreadKey),
+      (json) => [
+        for (final m in json! as List)
+          UnreadMessage(
+            body: (m as Map)['body'] as String,
+            receivedMillis: m['at'] as int,
+          ),
+      ],
+      [if (old != null) UnreadMessage(body: old, receivedMillis: 0)],
+    );
+  }
+
+  Future<void> setUnread(List<UnreadMessage> messages) async {
+    await _preferences.remove(_smsUnparsedCountKey);
+    await _preferences.remove(_smsUnparsedLatestKey);
+    await _preferences.setString(
+      _unreadKey,
+      jsonEncode([
+        for (final m in messages) {'body': m.body, 'at': m.receivedMillis},
+      ]),
+    );
+  }
+
+  List<MessagePattern> _loadPatterns() => _decode(
+    _preferences.getString(_patternsKey),
+    (json) => [
+      for (final p in json! as List)
+        MessagePattern.fromJson(p as Map<String, dynamic>),
+    ],
+    const [],
+  );
+
+  Future<void> setMessagePatterns(List<MessagePattern> patterns) async {
+    await _preferences.setString(
+      _patternsKey,
+      jsonEncode([for (final p in patterns) p.toJson()]),
+    );
+  }
+
+  Map<int, BankBalance> _loadAccountBankBalances() => _decode(
+    _preferences.getString(_accountBankBalancesKey),
+    (json) => {
+      for (final MapEntry(:key, :value) in (json! as Map).entries)
+        int.parse(key as String): (
+          balance: ((value as Map)['balance'] as num).toDouble(),
+          at: DateTime.parse(value['at'] as String),
+        ),
+    },
+    const {},
+  );
+
+  Future<void> setAccountBankBalances(Map<int, BankBalance> balances) async {
+    await _preferences.setString(
+      _accountBankBalancesKey,
+      jsonEncode({
+        for (final MapEntry(:key, :value) in balances.entries)
+          '$key': {'balance': value.balance, 'at': value.at.toIso8601String()},
+      }),
+    );
   }
 
   Future<void> setSmsImportSince(int? millis) async {

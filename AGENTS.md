@@ -142,17 +142,21 @@ and the session is locked.
 
 ## Data
 
-Drift, `schemaVersion` 8, six tables: `transactions_table`, `categories_table`,
-`savings_goals_table`, `dollar_expenses_table`, `transaction_templates_table`
+Drift, `schemaVersion` 9, seven tables: `accounts_table`, `transactions_table`,
+`categories_table`, `savings_goals_table`, `dollar_expenses_table`, `transaction_templates_table`
 (`use_count`, `is_monthly`), `category_budgets_table` (one `monthly_limit` per
 `category_id`). `transactions_table` carries `sms_ref` (unique;
-`<receive millis>|<SMS body>`, null for manual rows) and `needs_review`.
+`<receive millis>|<SMS body>`, null for manual rows), `needs_review`,
+`account_id` (null = main account, id 1) and `is_transfer` (changes account
+balances; left out of spending and income figures). The main account's starting
+balance stays in the keystore; the others' are in `accounts_table`.
 Migrations are additive only — add a migration test for any schema change.
 
 SharedPreferences: `biometric_enabled`, `dollar_annual_limit`,
 `dollar_limit_year`, `monthly_expense_budget`, `recap_dismissed_month`,
 `sms_import_since`, `sms_seen_refs`, `bank_balance`, `bank_balance_at`,
-`sms_unparsed_count`, `sms_unparsed_latest`. `initial_balance` and
+`bank_balances` (other accounts), `sms_unread` (messages no format could read,
+newest 50, never OTPs), `message_patterns`. `initial_balance` and
 `card_number` live in the platform keystore (`SecureStorageRepository`); the
 bootstrap removes any old plaintext copies, and on iOS clears the keystore on
 a fresh install (no database file), since the Keychain survives app deletion.
@@ -195,6 +199,10 @@ or reverse the full amount; never cap at the target.
 6. **Delete:** swipe left → red panel → snackbar with 3-second Undo.
 
 ## Features
+
+- **Bank message formats** — `sms_import/message_pattern.dart` turns a marked
+  sample into a regex; user formats are tried before the built-in Trust Bank
+  parser. Saving one retries `sms_unread`.
 
 - **Future-dated entries** are excluded from balances.
 - **Balance trend** — 6-month reconstructed Available/Savings chart (Graphs).

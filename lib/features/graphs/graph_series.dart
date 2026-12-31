@@ -30,7 +30,8 @@ MonthPace buildMonthPace(List<TransactionsTableData> entries, DateTime now) {
   final previous = List<double>.filled(_daysIn(lastMonth), 0);
 
   for (final entry in entries) {
-    if (TransactionType.fromDbValue(entry.type) != TransactionType.expense) {
+    if (entry.isTransfer ||
+        TransactionType.fromDbValue(entry.type) != TransactionType.expense) {
       continue;
     }
     final d = entry.date;
@@ -99,7 +100,8 @@ DailySpend buildDailySpend(
   final days = List<double>.filled(count, 0);
 
   for (final entry in entries) {
-    if (TransactionType.fromDbValue(entry.type) != TransactionType.expense) {
+    if (entry.isTransfer ||
+        TransactionType.fromDbValue(entry.type) != TransactionType.expense) {
       continue;
     }
     final index = calendarDaysUntil(entry.date, from: start);

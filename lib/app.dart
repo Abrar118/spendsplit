@@ -11,6 +11,7 @@ import 'core/constants/enums.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/bottom_nav_bar.dart';
+import 'features/accounts/screens/accounts_screen.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/screens/lock_screen.dart';
 import 'features/dashboard/screens/dashboard_screen.dart';
@@ -23,6 +24,7 @@ import 'features/monthly/screens/monthly_screen.dart';
 import 'features/settings/screens/manage_categories_screen.dart';
 import 'features/settings/screens/manage_templates_screen.dart';
 import 'features/settings/screens/settings_screen.dart';
+import 'features/sms_import/screens/message_patterns_screen.dart';
 import 'features/sms_import/sms_gateway.dart';
 import 'features/sms_import/sms_import_runner.dart';
 import 'features/transactions/screens/transactions_screen.dart';
@@ -91,6 +93,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                   state.uri.queryParameters['categoryId'] ?? '',
                 ),
                 initialReviewOnly: state.uri.queryParameters['review'] == '1',
+                initialAccountId: int.tryParse(
+                  state.uri.queryParameters['account'] ?? '',
+                ),
               ),
             ),
           ),
@@ -142,6 +147,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: _rootNavigatorKey,
         path: AppRoute.manageTemplates.path,
         builder: (context, state) => const ManageTemplatesScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: AppRoute.accounts.path,
+        builder: (context, state) => const AccountsScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: AppRoute.messagePatterns.path,
+        builder: (context, state) => const MessagePatternsScreen(),
       ),
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,

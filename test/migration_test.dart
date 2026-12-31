@@ -6,7 +6,10 @@ import 'package:spendsplit/data/database/app_database.dart';
 
 /// Rebuilds transactions_table with its exact v7 definition (no sms_ref,
 /// needs_review or unique index) so the file matches a pre-v8 database.
+/// Puts the transactions table back to its v7 shape (which also drops the v9
+/// columns) and removes the v9 accounts table.
 Future<void> _stripV8(AppDatabase db) async {
+  await db.customStatement('DROP TABLE accounts_table');
   await db.customStatement('DROP TABLE transactions_table');
   await db.customStatement(
     'CREATE TABLE transactions_table ('
@@ -80,7 +83,7 @@ void main() {
           (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
             'user_version',
           ),
-          8,
+          9,
         );
       } finally {
         await db.close();
@@ -153,7 +156,7 @@ void main() {
           (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
             'user_version',
           ),
-          8,
+          9,
         );
       } finally {
         await db.close();
@@ -250,7 +253,7 @@ void main() {
         (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
           'user_version',
         ),
-        8,
+        9,
       );
     } finally {
       await db.close();
@@ -283,8 +286,44 @@ void main() {
         (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
           'user_version',
         ),
-        8,
+        9,
       );
+    } finally {
+      await db.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('v8 -> v9 leaves every entry in the main account', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'spendsplit_migration_v9',
+    );
+    final file = File('${directory.path}/legacy_v8.sqlite');
+    var db = AppDatabase(executor: NativeDatabase(file));
+    try {
+      await db.customSelect('SELECT 1').get();
+      await db.customStatement('DROP TABLE accounts_table');
+      await db.customStatement(
+        'ALTER TABLE transactions_table DROP COLUMN account_id',
+      );
+      await db.customStatement(
+        'ALTER TABLE transactions_table DROP COLUMN is_transfer',
+      );
+      await db.customStatement(
+        'INSERT INTO transactions_table (id, type, amount, date, sms_ref) '
+        "VALUES (1, 'expense', 70, 1758450000, '1|a')",
+      );
+      await db.customStatement('PRAGMA user_version = 8');
+      await db.close();
+
+      db = AppDatabase(executor: NativeDatabase(file));
+      final row = (await db.select(db.transactionsTable).get()).single;
+      expect(
+        (row.amount, row.smsRef, row.accountId, row.isTransfer),
+        (70.0, '1|a', null, false),
+      );
+      final account = (await db.select(db.accountsTable).get()).single;
+      expect((account.id, account.name), (1, 'Main account'));
     } finally {
       await db.close();
       await directory.delete(recursive: true);

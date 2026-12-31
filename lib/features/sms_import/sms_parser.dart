@@ -13,14 +13,26 @@ class ParsedSms {
     required this.amount,
     required this.isCredit,
     required this.dateTime,
-    required this.balance,
+    this.balance,
+    this.account,
+    this.accountId,
+    this.builtIn = true,
   });
 
   final String label;
   final double amount;
   final bool isCredit;
   final DateTime dateTime;
-  final double balance;
+  final double? balance;
+
+  /// Trailing digits of the account number, when the message prints one.
+  final String? account;
+
+  /// Set when the pattern that read this is tied to an account.
+  final int? accountId;
+
+  /// Read by the built-in Trust Bank format rather than a user pattern.
+  final bool builtIn;
 }
 
 final _labelLine = RegExp(r'^.+\bTxn$', caseSensitive: false);
@@ -30,6 +42,10 @@ final _amountLine = RegExp(
 );
 final _dateLine = RegExp(
   r'^(\d{1,2})/(\d{1,2})/(\d{4})\s+(\d{1,2}):(\d{2})\s*([AP]M)$',
+  caseSensitive: false,
+);
+final _accountLine = RegExp(
+  r'^(?:AC|A/C)\s*No\.?\s*:?\s*[\dXx*#-]*?(\d+)$',
   caseSensitive: false,
 );
 final _balanceLine = RegExp(
@@ -74,6 +90,7 @@ ParsedSms? parseTrustBankSms(String body) {
     isCredit: amountMatch.group(2)!.toUpperCase() == 'CREDIT',
     dateTime: dateTime,
     balance: balance,
+    account: find(_accountLine)?.group(1),
   );
 }
 

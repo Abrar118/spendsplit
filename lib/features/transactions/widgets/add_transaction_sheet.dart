@@ -13,6 +13,7 @@ import '../../../core/widgets/grid_paper.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/input_formatters.dart';
 import '../../../data/database/app_database.dart';
+import '../../../data/models/accounts.dart';
 import '../../../providers/providers.dart';
 import 'template_picker_sheet.dart';
 
@@ -65,6 +66,11 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   DateTime _selectedDate = DateTime.now();
   bool _saving = false;
   bool _didAutoSelectCategory = false;
+  int _accountId = mainAccountId;
+  bool _isTransfer = false;
+
+  /// The other side of a new transfer.
+  int? _otherAccountId;
 
   /// Template the form was filled from; its use count goes up on save, so
   /// opening and cancelling doesn't skew the quick-apply chips.
@@ -88,6 +94,8 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
       _selectedSavingsGoalId = transaction.savingsGoalId;
       _selectedIncomeSource = transaction.source ?? IncomeSource.salary.dbValue;
       _didAutoSelectCategory = true; // don't override edited category
+      _accountId = accountOf(transaction);
+      _isTransfer = transaction.isTransfer;
 
       final type = TransactionType.fromDbValue(transaction.type);
       switch (type) {
@@ -167,6 +175,13 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     }
 
     _syncInitialCategory(categories);
+
+    final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+    // Savings moves stay inside an account, so they don't ask for one. An
+    // entry already marked as a transfer can always be unmarked.
+    final pickAccount =
+        (accounts.length > 1 || (_isEditing && _isTransfer)) &&
+        _entryType != _TransactionEntryType.savings;
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -329,6 +344,10 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                                 );
                               },
                             ),
+                          if (pickAccount) ...[
+                            const SizedBox(height: 24),
+                            _accountSection(theme, accounts),
+                          ],
                           const SizedBox(height: 24),
                           categoriesAsync.when(
                             data: (items) => _AdaptiveSection(
@@ -423,6 +442,66 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
           ),
         ),
       ),
+    );
+  }
+
+  /// The account to default to, and whether this is money moved between the
+  /// user's own accounts.
+  Widget _accountSection(ThemeData theme, List<AccountsTableData> accounts) {
+    final out = _entryType == _TransactionEntryType.expense;
+
+    Widget chips(int? selected, ValueChanged<int> onTap, {int? without}) =>
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final account in accounts)
+              if (account.id != without)
+                _SquareChip(
+                  label: account.name,
+                  selected: account.id == selected,
+                  onTap: _saving ? null : () => onTap(account.id),
+                ),
+          ],
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Account', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        chips(
+          _accountId,
+          (id) => setState(() {
+            _accountId = id;
+            if (_otherAccountId == id) _otherAccountId = null;
+          }),
+        ),
+        const SizedBox(height: 12),
+        // Its own Material, or the sheet's background hides the ripple.
+        Material(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppDecorations.radius),
+          child: SwitchListTile.adaptive(
+            title: const Text('Between my accounts'),
+            subtitle: const Text('Not counted as spending or income'),
+            value: _isTransfer,
+            onChanged: _saving
+                ? null
+                : (value) => setState(() => _isTransfer = value),
+          ),
+        ),
+        if (_isTransfer && !_isEditing) ...[
+          const SizedBox(height: 12),
+          Text(out ? 'To' : 'From', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          chips(
+            _otherAccountId,
+            (id) => setState(() => _otherAccountId = id),
+            without: _accountId,
+          ),
+        ],
+      ],
     );
   }
 
@@ -523,10 +602,32 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
       return;
     }
 
+    final accounts = ref.read(accountsProvider).valueOrNull ?? const [];
+    final known = {for (final account in accounts) account.id};
+    // Falls back to the main account if the picked one was since deleted.
+    final accountId = accounts.isEmpty || known.contains(_accountId)
+        ? _accountId
+        : mainAccountId;
+    final isTransfer =
+        _isTransfer &&
+        _entryType != _TransactionEntryType.savings &&
+        (accounts.length > 1 || _isEditing);
+
     if (_entryType == _TransactionEntryType.expense &&
+        !isTransfer &&
         _selectedCategoryId == null) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Select a category')),
+      );
+      return;
+    }
+
+    final otherAccountId = isTransfer && !_isEditing ? _otherAccountId : null;
+    if (isTransfer &&
+        !_isEditing &&
+        (otherAccountId == null || otherAccountId == accountId)) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Choose the other account')),
       );
       return;
     }
@@ -559,12 +660,12 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
         type: Value(transactionType.dbValue),
         amount: Value(amount),
         categoryId: Value(
-          _entryType == _TransactionEntryType.expense
+          _entryType == _TransactionEntryType.expense && !isTransfer
               ? _selectedCategoryId
               : null,
         ),
         source: Value(
-          _entryType == _TransactionEntryType.income
+          _entryType == _TransactionEntryType.income && !isTransfer
               ? _selectedIncomeSource
               : null,
         ),
@@ -575,6 +676,8 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               : _noteController.text.trim(),
         ),
         date: Value(_selectedDate),
+        accountId: Value(storedAccountId(accountId)),
+        isTransfer: Value(isTransfer),
       );
 
       final repository = ref.read(transactionRepositoryProvider);
@@ -591,16 +694,18 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               type: transactionType.dbValue,
               amount: amount,
               categoryId: Value(
-                _entryType == _TransactionEntryType.expense
+                _entryType == _TransactionEntryType.expense && !isTransfer
                     ? _selectedCategoryId
                     : null,
               ),
               savingsGoalId: Value(nextSavingsGoalId),
               source: Value(
-                _entryType == _TransactionEntryType.income
+                _entryType == _TransactionEntryType.income && !isTransfer
                     ? _selectedIncomeSource
                     : null,
               ),
+              accountId: Value(storedAccountId(accountId)),
+              isTransfer: isTransfer,
               note: Value(
                 _noteController.text.trim().isEmpty
                     ? null
@@ -613,6 +718,19 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
           );
         } else {
           await repository.createTransaction(companion);
+          if (otherAccountId != null) {
+            // The same money arriving at (or leaving) the other account.
+            await repository.createTransaction(
+              companion.copyWith(
+                type: Value(
+                  transactionType == TransactionType.expense
+                      ? TransactionType.income.dbValue
+                      : TransactionType.expense.dbValue,
+                ),
+                accountId: Value(storedAccountId(otherAccountId)),
+              ),
+            );
+          }
         }
 
         for (final entry in goalAdjustments.entries) {

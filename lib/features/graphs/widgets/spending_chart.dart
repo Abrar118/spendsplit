@@ -235,7 +235,8 @@ class _SpendingChartState extends State<SpendingChart> {
       var expense = 0.0;
       var income = 0.0;
       for (final entry in transactions) {
-        if (entry.date.isBefore(monthStart) ||
+        if (entry.isTransfer ||
+            entry.date.isBefore(monthStart) ||
             !entry.date.isBefore(nextMonth)) {
           continue;
         }

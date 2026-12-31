@@ -259,7 +259,7 @@ abstract final class FinanceCalculators {
     required DateTime month,
   }) {
     final scoped = transactions.where(
-      (entry) => _isSameMonth(entry.date, month),
+      (entry) => !entry.isTransfer && _isSameMonth(entry.date, month),
     );
 
     return MonthlyFinanceSummary(
@@ -435,7 +435,10 @@ abstract final class FinanceCalculators {
       month: DateTime(normalizedMonth.year, normalizedMonth.month - 1),
     );
     final scopedTransactions = transactions
-        .where((entry) => _isSameMonth(entry.date, normalizedMonth))
+        .where(
+          (entry) =>
+              !entry.isTransfer && _isSameMonth(entry.date, normalizedMonth),
+        )
         .toList();
     final expenseTransactions = scopedTransactions
         .where((entry) => entry.type == 'expense')
@@ -566,7 +569,9 @@ abstract final class FinanceCalculators {
     for (var back = 1; back <= 3; back++) {
       final earlier = DateTime(month.year, month.month - back);
       for (final entry in transactions) {
-        if (entry.type != 'expense' || !_isSameMonth(entry.date, earlier)) {
+        if (entry.type != 'expense' ||
+            entry.isTransfer ||
+            !_isSameMonth(entry.date, earlier)) {
           continue;
         }
         usualById.update(

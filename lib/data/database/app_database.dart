@@ -7,12 +7,14 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart' show Database;
 
 import '../../core/constants/categories.dart';
+import '../models/accounts.dart';
 import 'daos/category_budget_dao.dart';
 import 'daos/category_dao.dart';
 import 'daos/dollar_expense_dao.dart';
 import 'daos/savings_goal_dao.dart';
 import 'daos/transaction_dao.dart';
 import 'daos/transaction_template_dao.dart';
+import 'tables/accounts_table.dart';
 import 'tables/categories_table.dart';
 import 'tables/category_budgets_table.dart';
 import 'tables/dollar_expenses_table.dart';
@@ -30,6 +32,7 @@ part 'app_database.g.dart';
     DollarExpensesTable,
     TransactionTemplatesTable,
     CategoryBudgetsTable,
+    AccountsTable,
   ],
   daos: [
     TransactionDao,
@@ -44,13 +47,14 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase({QueryExecutor? executor}) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
       await _ensureDefaultCategories();
+      await ensureMainAccount();
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
@@ -159,11 +163,28 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(transactionsTable, transactionsTable.needsReview);
         await m.createIndex(transactionsSmsRef);
       }
+      if (from < 9) {
+        // Additive only: existing rows stay in the main account (null).
+        await m.createTable(accountsTable);
+        await m.addColumn(transactionsTable, transactionsTable.accountId);
+        await m.addColumn(transactionsTable, transactionsTable.isTransfer);
+      }
     },
     beforeOpen: (_) async {
       await _ensureDefaultCategories();
+      await ensureMainAccount();
     },
   );
+
+  Future<void> ensureMainAccount() async {
+    await into(accountsTable).insert(
+      AccountsTableCompanion.insert(
+        id: const Value(mainAccountId),
+        name: 'Main account',
+      ),
+      mode: InsertMode.insertOrIgnore,
+    );
+  }
 
   Future<void> _ensureDefaultCategories() async {
     final existingNames = (await select(categoriesTable).get())

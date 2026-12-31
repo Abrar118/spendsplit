@@ -51,11 +51,18 @@ a biometric lock and a separate USD spending tracker.
 - **Categories**: six locked defaults plus your own, which you can rename, re-icon and recolour.
 - **Backup**: CSV / PDF export, CSV import, and a full JSON backup with a
   hold-to-confirm restore.
-- **Trust Bank SMS import**: debit and credit alerts become entries flagged for review,
+- **Bank accounts**: several accounts, each with its own balance. Money moved between
+  them can be marked so it isn't counted as spending or income.
+- **Bank message import**: debit and credit alerts become entries flagged for review,
   with a bank-balance check on Home.
-  - Android reads the SMS directly, on open and in the background.
+  - Trust Bank alerts are read as they are. For another bank, or new wording, add a
+    format under Settings → Message formats: paste a message and tap the amount,
+    balance and account number.
+  - Android reads Trust Bank SMS directly, on open and in the background. Texts from
+    other senders aren't read.
   - iOS has no SMS access, so a Shortcuts automation saves each alert into the app's
-    `SMS Inbox` folder, and the app imports it the next time it opens.
+    `SMS Inbox` folder, and the app imports it the next time it opens. The automation
+    only catches messages containing its trigger words, so add one per wording.
 - **Privacy**: biometric lock (Face ID / fingerprint), and balances are hidden in the
   app switcher.
 
@@ -78,7 +85,7 @@ Download the latest build from [Releases](https://github.com/Abrar118/spendsplit
 | Concern | Choice |
 |---|---|
 | State | Riverpod |
-| Database | Drift (SQLite), schema v8, additive migrations |
+| Database | Drift (SQLite), schema v9, additive migrations |
 | Navigation | GoRouter (ShellRoute + pushed routes) |
 | Charts | fl_chart |
 | Typography | Platform sans (SF Pro / Roboto) with tabular figures; Doto dot-grid numerals for hero figures |
