@@ -1,0 +1,49 @@
+name: iPhone build check for Gmail import
+on:
+  push:
+    branches: [shots-gmail]
+    paths: [.github/workflows/shots-gmail.yml, lib/shots_main.dart]
+permissions:
+  contents: read
+jobs:
+  shoot:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 -b 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --simulator --debug -t lib/shots_main.dart
+      - name: Take the pictures in an iPhone simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [(runtime, d) for runtime, ds in json.load(sys.stdin)["devices"].items()
+                   if "iOS" in runtime for d in ds if d["name"].startswith("iPhone")]
+          runtime, device = sorted(found, key=lambda x: (x[0], x[1]["name"]))[-1]
+          print(device["udid"])
+          print(device["name"], runtime, file=sys.stderr)')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
+          app=build/ios/iphonesimulator/Runner.app
+          id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' $app/Info.plist)
+          xcrun simctl install "$device" "$app"
+          mkdir shots
+          # The first launch is slow and only fills in the made-up data.
+          xcrun simctl launch "$device" "$id"
+          sleep 40
+          for shot in settings gmail; do
+            xcrun simctl terminate "$device" "$id" || true
+            SIMCTL_CHILD_SHOT=$shot xcrun simctl launch "$device" "$id"
+            sleep 14
+            xcrun simctl io "$device" screenshot "shots/$shot.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
