@@ -77,22 +77,6 @@ With the app lock on, Siri adds entries but does not read amounts back. Siri
 does not touch the app lock, card number, starting balance, SMS import
 settings, or backup and restore.
 
-### Keep a copy on your computer
-
-**Export SpendSplit Data** (Shortcuts app, under SpendSplit) returns your data as `spendsplit.json`. To
-refresh the copy each time you leave the app: Shortcuts > Automation > New >
-**App**, choose SpendSplit, tick only **Is Closed**, pick **Run Immediately**, then
-add:
-
-1. **Export SpendSplit Data**
-2. Either **Save File** (iCloud Drive, **Ask Where to Save** off, overwrite on)
-   for a Mac or Windows PC with iCloud, or **Run Script Over SSH** with the
-   file as input and `cat > ~/app-reports/spendsplit.json` as the script, for a computer
-   that accepts SSH (create the folder first).
-
-The file leaves out the card number and SMS text, and Restore does not accept
-it. The action is refused while the app lock is on.
-
 ## Install
 
 Download the latest build from [Releases](https://github.com/Abrar118/spendsplit/releases).

@@ -1,7 +1,6 @@
 import AppIntents
 import Flutter
 import Foundation
-import UniformTypeIdentifiers
 
 // Siri, Shortcuts and Apple Intelligence actions. This file only collects
 // parameters and speaks the reply; the work happens in Dart
@@ -793,27 +792,6 @@ struct SetDollarLimitIntent: AppIntent {
   func perform() async throws -> some IntentResult & ProvidesDialog {
     let message = try await siri("setDollarLimit", ["amount": amount])
     return .result(dialog: IntentDialog(stringLiteral: message))
-  }
-}
-
-// MARK: - Export
-
-/// Returns the data as a file, for a shortcut to save or send wherever the
-/// user's own report tool can read it. Card number and SMS text are left out.
-@available(iOS 17.0, *)
-struct ExportSpendSplitDataIntent: AppIntent {
-  static var title: LocalizedStringResource = "Export SpendSplit Data"
-  static var description = IntentDescription("Returns your money data as a file.")
-  static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
-
-  @MainActor
-  func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-    let reply = try await siriReply("exportData")
-    guard let data = reply["data"] as? String else {
-      throw SiriError("SpendSplit could not export. Open the app.")
-    }
-    return .result(
-      value: IntentFile(data: Data(data.utf8), filename: "spendsplit.json", type: .json))
   }
 }
 

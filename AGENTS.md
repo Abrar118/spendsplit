@@ -255,9 +255,6 @@ repositories. The call goes to the running app, or to a windowless engine
 ten App Shortcuts per app; further intents are Shortcuts-only. With the app
 lock on, no action may return an amount.
 
-`ExportSpendSplitDataIntent` returns the backup tables without the card number
-and `smsRef`, marked `version: 'report'` so Restore rejects it.
-
 ## Gotchas
 
 - Wrap system pickers in
