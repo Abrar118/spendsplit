@@ -195,6 +195,22 @@ void main() {
       );
     });
 
+    test('moving money across counts once as saved that month', () async {
+      final saver = await twoAccounts(0);
+      await add('expense', 400, moved: true);
+      await add('income', 400, account: saver, moved: true);
+
+      Future<double> saved() async => FinanceCalculators.monthlySummary(
+        transactions: await rows(),
+        month: DateTime(2027, 1),
+        savingsAccounts: {saver},
+      ).saved;
+      expect(await saved(), 400);
+      // A goal deposit for the same money adds nothing.
+      await add('savings_deposit', 400);
+      expect(await saved(), 400);
+    });
+
     test('every account but Current is one', () async {
       final saver = await twoAccounts(0);
       final all = await db.select(db.accountsTable).get();
