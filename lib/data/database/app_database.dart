@@ -172,6 +172,7 @@ class AppDatabase extends _$AppDatabase {
       if (from < 10) {
         await m.addColumn(transactionsTable, transactionsTable.emailId);
         await m.createIndex(transactionsEmailId);
+        await m.addColumn(transactionsTable, transactionsTable.merchant);
       }
     },
     beforeOpen: (_) async {

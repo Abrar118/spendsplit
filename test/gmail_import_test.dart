@@ -214,6 +214,64 @@ void main() {
     });
   });
 
+  group('categories', () {
+    Future<String> categoryName(TransactionsTableData row) async =>
+        (await db.select(db.categoriesTable).get())
+            .firstWhere((c) => c.id == row.categoryId)
+            .name;
+
+    test('the next payment at a shop takes the category chosen', () async {
+      await importAlertEmails(db, [email('a', debitHtml)]);
+      expect(await categoryName((await rows()).single), 'Other');
+
+      final food = (await db.select(db.categoriesTable).get()).firstWhere(
+        (c) => c.name == 'Food',
+      );
+      await db
+          .update(db.transactionsTable)
+          .write(
+            TransactionsTableCompanion(
+              categoryId: Value(food.id),
+              note: const Value('Weekly shop'),
+              needsReview: const Value(false),
+            ),
+          );
+      final next = debitHtml.replaceAll('05 Mar 2026', '09 Mar 2026');
+      await importAlertEmails(db, [email('b', next)]);
+      expect(await categoryName((await rows()).last), 'Food');
+    });
+
+    test('a plain name is guessed before any choice', () async {
+      final chemist = debitHtml.replaceAll('SAMPLE MART', 'SAMPLE PHARMACY 12');
+      await importAlertEmails(db, [email('a', chemist)]);
+      expect(await categoryName((await rows()).single), 'Health');
+    });
+
+    test('the email fills in the category of the text entry', () async {
+      await importSmsMessages(db, const [
+        InboxSms(body: debitSms, receivedMillis: 10),
+      ]);
+      final chemist = debitHtml.replaceAll('SAMPLE MART', 'SAMPLE PHARMACY');
+      await importAlertEmails(db, [email('a', chemist)]);
+      expect(await categoryName((await rows()).single), 'Health');
+    });
+
+    test('a moved entry is still recognised by its digits', () async {
+      await db
+          .into(db.accountsTable)
+          .insert(AccountsTableCompanion.insert(name: 'Second'));
+      await importSmsMessages(db, const [
+        InboxSms(body: debitSms, receivedMillis: 10),
+      ]);
+      await db
+          .update(db.transactionsTable)
+          .write(const TransactionsTableCompanion(accountId: Value(2)));
+
+      expect(await importAlertEmails(db, [email('a', debitHtml)]), 0);
+      expect((await rows()).single.accountId, 2);
+    });
+  });
+
   group('Gmail account', () {
     late FakeGoogle google;
     late ProviderContainer container;

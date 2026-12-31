@@ -303,6 +303,9 @@ void main() {
     try {
       await db.customSelect('SELECT 1').get();
       await db.customStatement('DROP TABLE accounts_table');
+      await db.customStatement(
+        'ALTER TABLE transactions_table DROP COLUMN merchant',
+      );
       await db.customStatement('DROP INDEX transactions_email_id');
       await db.customStatement(
         'ALTER TABLE transactions_table DROP COLUMN email_id',

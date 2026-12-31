@@ -62,6 +62,7 @@ ParsedSms? parseTrustBankEmail(String text, DateTime receivedAt) {
     amount: amount,
     isCredit: money.group(2)!.toLowerCase() == 'credit',
     dateTime: _approved(text) ?? receivedAt,
+    merchant: remarks.isNotEmpty ? remarks : null,
     account: account == null
         ? null
         : RegExp(r'\d+$').firstMatch(account)?.group(0),

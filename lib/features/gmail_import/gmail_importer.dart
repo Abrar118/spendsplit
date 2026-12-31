@@ -4,6 +4,7 @@ import '../../core/constants/categories.dart';
 import '../../core/constants/enums.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/accounts.dart';
+import '../sms_import/auto_category.dart';
 import '../sms_import/message_twin.dart';
 import '../sms_import/sms_importer.dart';
 import 'trust_email_parser.dart';
@@ -23,7 +24,11 @@ class AlertEmail {
 
 /// Adds an entry per alert email, or attaches the email to the entry the text
 /// message already made. Returns how many entries were added.
-Future<int> importAlertEmails(AppDatabase db, List<AlertEmail> emails) {
+Future<int> importAlertEmails(
+  AppDatabase db,
+  List<AlertEmail> emails, {
+  int currentAccountId = mainAccountId,
+}) {
   return db.transaction(() async {
     final other =
         await (db.select(db.categoriesTable)..where(
@@ -49,13 +54,21 @@ Future<int> importAlertEmails(AppDatabase db, List<AlertEmail> emails) {
       final type = parsed.isCredit
           ? TransactionType.income.dbValue
           : TransactionType.expense.dbValue;
-      final (accountId, _) = accountForMessage(parsed, accounts);
+      final (accountId, _) = accountForMessage(
+        parsed,
+        accounts,
+        currentAccountId: currentAccountId,
+      );
+      final category = parsed.isCredit
+          ? null
+          : await categoryFor(db, parsed.merchant);
       final twin = await findTwin(
         db,
         fromEmail: true,
         type: type,
         amount: parsed.amount,
         accountId: accountId,
+        digits: parsed.account,
         date: parsed.dateTime,
       );
       if (twin != null) {
@@ -65,7 +78,11 @@ Future<int> importAlertEmails(AppDatabase db, List<AlertEmail> emails) {
         )..where((t) => t.id.equals(twin.id))).write(
           TransactionsTableCompanion(
             emailId: Value(email.id),
+            merchant: Value(parsed.merchant),
             note: twin.needsReview ? Value(parsed.label) : const Value.absent(),
+            categoryId: twin.needsReview && category != null
+                ? Value(category)
+                : const Value.absent(),
           ),
         );
         continue;
@@ -77,7 +94,8 @@ Future<int> importAlertEmails(AppDatabase db, List<AlertEmail> emails) {
             TransactionsTableCompanion.insert(
               type: type,
               amount: parsed.amount,
-              categoryId: Value(parsed.isCredit ? null : other?.id),
+              categoryId: Value(parsed.isCredit ? null : category ?? other?.id),
+              merchant: Value(parsed.merchant),
               source: Value(
                 parsed.isCredit ? IncomeSource.other.dbValue : null,
               ),

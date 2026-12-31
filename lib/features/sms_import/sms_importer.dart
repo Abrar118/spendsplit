@@ -5,6 +5,7 @@ import '../../core/constants/enums.dart';
 import '../../data/database/app_database.dart';
 import '../../data/models/accounts.dart';
 import '../../data/models/app_settings.dart';
+import 'auto_category.dart';
 import 'message_pattern.dart';
 import 'message_twin.dart';
 import 'sms_parser.dart';
@@ -180,6 +181,7 @@ Future<SmsImportResult> importSmsMessages(
         type: type,
         amount: parsed.amount,
         accountId: accountId,
+        digits: parsed.account,
         date: parsed.dateTime,
       );
       if (twin != null) {
@@ -195,7 +197,12 @@ Future<SmsImportResult> importSmsMessages(
             TransactionsTableCompanion.insert(
               type: type,
               amount: parsed.amount,
-              categoryId: Value(parsed.isCredit ? null : other?.id),
+              categoryId: Value(
+                parsed.isCredit
+                    ? null
+                    : await categoryFor(db, parsed.merchant) ?? other?.id,
+              ),
+              merchant: Value(parsed.merchant),
               source: Value(
                 parsed.isCredit ? IncomeSource.other.dbValue : null,
               ),

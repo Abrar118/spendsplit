@@ -184,7 +184,11 @@ class GmailController extends Notifier<GmailState> {
       final added = await ref
           .read(smsImportRunnerProvider)
           .whilePaused(
-            () => importAlertEmails(ref.read(appDatabaseProvider), emails),
+            () => importAlertEmails(
+              ref.read(appDatabaseProvider),
+              emails,
+              currentAccountId: ref.read(appSettingsProvider).currentAccountId,
+            ),
           );
 
       for (final email in emails) {

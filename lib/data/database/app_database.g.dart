@@ -162,6 +162,17 @@ class $TransactionsTableTable extends TransactionsTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _merchantMeta = const VerificationMeta(
+    'merchant',
+  );
+  @override
+  late final GeneratedColumn<String> merchant = GeneratedColumn<String>(
+    'merchant',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -178,6 +189,7 @@ class $TransactionsTableTable extends TransactionsTable
     accountId,
     isTransfer,
     emailId,
+    merchant,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -284,6 +296,12 @@ class $TransactionsTableTable extends TransactionsTable
         emailId.isAcceptableOrUnknown(data['email_id']!, _emailIdMeta),
       );
     }
+    if (data.containsKey('merchant')) {
+      context.handle(
+        _merchantMeta,
+        merchant.isAcceptableOrUnknown(data['merchant']!, _merchantMeta),
+      );
+    }
     return context;
   }
 
@@ -349,6 +367,10 @@ class $TransactionsTableTable extends TransactionsTable
         DriftSqlType.string,
         data['${effectivePrefix}email_id'],
       ),
+      merchant: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant'],
+      ),
     );
   }
 
@@ -385,6 +407,10 @@ class TransactionsTableData extends DataClass
   /// Gmail message id of the bank alert email for this entry, if one was
   /// imported. An entry can have both this and [smsRef].
   final String? emailId;
+
+  /// The shop an imported payment names, kept so that a category chosen once
+  /// applies to it again. Null when the message names none.
+  final String? merchant;
   const TransactionsTableData({
     required this.id,
     required this.type,
@@ -400,6 +426,7 @@ class TransactionsTableData extends DataClass
     this.accountId,
     required this.isTransfer,
     this.emailId,
+    this.merchant,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -432,6 +459,9 @@ class TransactionsTableData extends DataClass
     if (!nullToAbsent || emailId != null) {
       map['email_id'] = Variable<String>(emailId);
     }
+    if (!nullToAbsent || merchant != null) {
+      map['merchant'] = Variable<String>(merchant);
+    }
     return map;
   }
 
@@ -463,6 +493,9 @@ class TransactionsTableData extends DataClass
       emailId: emailId == null && nullToAbsent
           ? const Value.absent()
           : Value(emailId),
+      merchant: merchant == null && nullToAbsent
+          ? const Value.absent()
+          : Value(merchant),
     );
   }
 
@@ -486,6 +519,7 @@ class TransactionsTableData extends DataClass
       accountId: serializer.fromJson<int?>(json['accountId']),
       isTransfer: serializer.fromJson<bool>(json['isTransfer']),
       emailId: serializer.fromJson<String?>(json['emailId']),
+      merchant: serializer.fromJson<String?>(json['merchant']),
     );
   }
   @override
@@ -506,6 +540,7 @@ class TransactionsTableData extends DataClass
       'accountId': serializer.toJson<int?>(accountId),
       'isTransfer': serializer.toJson<bool>(isTransfer),
       'emailId': serializer.toJson<String?>(emailId),
+      'merchant': serializer.toJson<String?>(merchant),
     };
   }
 
@@ -524,6 +559,7 @@ class TransactionsTableData extends DataClass
     Value<int?> accountId = const Value.absent(),
     bool? isTransfer,
     Value<String?> emailId = const Value.absent(),
+    Value<String?> merchant = const Value.absent(),
   }) => TransactionsTableData(
     id: id ?? this.id,
     type: type ?? this.type,
@@ -541,6 +577,7 @@ class TransactionsTableData extends DataClass
     accountId: accountId.present ? accountId.value : this.accountId,
     isTransfer: isTransfer ?? this.isTransfer,
     emailId: emailId.present ? emailId.value : this.emailId,
+    merchant: merchant.present ? merchant.value : this.merchant,
   );
   TransactionsTableData copyWithCompanion(TransactionsTableCompanion data) {
     return TransactionsTableData(
@@ -566,6 +603,7 @@ class TransactionsTableData extends DataClass
           ? data.isTransfer.value
           : this.isTransfer,
       emailId: data.emailId.present ? data.emailId.value : this.emailId,
+      merchant: data.merchant.present ? data.merchant.value : this.merchant,
     );
   }
 
@@ -585,7 +623,8 @@ class TransactionsTableData extends DataClass
           ..write('needsReview: $needsReview, ')
           ..write('accountId: $accountId, ')
           ..write('isTransfer: $isTransfer, ')
-          ..write('emailId: $emailId')
+          ..write('emailId: $emailId, ')
+          ..write('merchant: $merchant')
           ..write(')'))
         .toString();
   }
@@ -606,6 +645,7 @@ class TransactionsTableData extends DataClass
     accountId,
     isTransfer,
     emailId,
+    merchant,
   );
   @override
   bool operator ==(Object other) =>
@@ -624,7 +664,8 @@ class TransactionsTableData extends DataClass
           other.needsReview == this.needsReview &&
           other.accountId == this.accountId &&
           other.isTransfer == this.isTransfer &&
-          other.emailId == this.emailId);
+          other.emailId == this.emailId &&
+          other.merchant == this.merchant);
 }
 
 class TransactionsTableCompanion
@@ -643,6 +684,7 @@ class TransactionsTableCompanion
   final Value<int?> accountId;
   final Value<bool> isTransfer;
   final Value<String?> emailId;
+  final Value<String?> merchant;
   const TransactionsTableCompanion({
     this.id = const Value.absent(),
     this.type = const Value.absent(),
@@ -658,6 +700,7 @@ class TransactionsTableCompanion
     this.accountId = const Value.absent(),
     this.isTransfer = const Value.absent(),
     this.emailId = const Value.absent(),
+    this.merchant = const Value.absent(),
   });
   TransactionsTableCompanion.insert({
     this.id = const Value.absent(),
@@ -674,6 +717,7 @@ class TransactionsTableCompanion
     this.accountId = const Value.absent(),
     this.isTransfer = const Value.absent(),
     this.emailId = const Value.absent(),
+    this.merchant = const Value.absent(),
   }) : type = Value(type),
        amount = Value(amount),
        date = Value(date);
@@ -692,6 +736,7 @@ class TransactionsTableCompanion
     Expression<int>? accountId,
     Expression<bool>? isTransfer,
     Expression<String>? emailId,
+    Expression<String>? merchant,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -708,6 +753,7 @@ class TransactionsTableCompanion
       if (accountId != null) 'account_id': accountId,
       if (isTransfer != null) 'is_transfer': isTransfer,
       if (emailId != null) 'email_id': emailId,
+      if (merchant != null) 'merchant': merchant,
     });
   }
 
@@ -726,6 +772,7 @@ class TransactionsTableCompanion
     Value<int?>? accountId,
     Value<bool>? isTransfer,
     Value<String?>? emailId,
+    Value<String?>? merchant,
   }) {
     return TransactionsTableCompanion(
       id: id ?? this.id,
@@ -742,6 +789,7 @@ class TransactionsTableCompanion
       accountId: accountId ?? this.accountId,
       isTransfer: isTransfer ?? this.isTransfer,
       emailId: emailId ?? this.emailId,
+      merchant: merchant ?? this.merchant,
     );
   }
 
@@ -790,6 +838,9 @@ class TransactionsTableCompanion
     if (emailId.present) {
       map['email_id'] = Variable<String>(emailId.value);
     }
+    if (merchant.present) {
+      map['merchant'] = Variable<String>(merchant.value);
+    }
     return map;
   }
 
@@ -809,7 +860,8 @@ class TransactionsTableCompanion
           ..write('needsReview: $needsReview, ')
           ..write('accountId: $accountId, ')
           ..write('isTransfer: $isTransfer, ')
-          ..write('emailId: $emailId')
+          ..write('emailId: $emailId, ')
+          ..write('merchant: $merchant')
           ..write(')'))
         .toString();
   }
@@ -3492,6 +3544,7 @@ typedef $$TransactionsTableTableCreateCompanionBuilder =
       Value<int?> accountId,
       Value<bool> isTransfer,
       Value<String?> emailId,
+      Value<String?> merchant,
     });
 typedef $$TransactionsTableTableUpdateCompanionBuilder =
     TransactionsTableCompanion Function({
@@ -3509,6 +3562,7 @@ typedef $$TransactionsTableTableUpdateCompanionBuilder =
       Value<int?> accountId,
       Value<bool> isTransfer,
       Value<String?> emailId,
+      Value<String?> merchant,
     });
 
 class $$TransactionsTableTableFilterComposer
@@ -3587,6 +3641,11 @@ class $$TransactionsTableTableFilterComposer
 
   ColumnFilters<String> get emailId => $composableBuilder(
     column: $table.emailId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchant => $composableBuilder(
+    column: $table.merchant,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3669,6 +3728,11 @@ class $$TransactionsTableTableOrderingComposer
     column: $table.emailId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get merchant => $composableBuilder(
+    column: $table.merchant,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TransactionsTableTableAnnotationComposer
@@ -3729,6 +3793,9 @@ class $$TransactionsTableTableAnnotationComposer
 
   GeneratedColumn<String> get emailId =>
       $composableBuilder(column: $table.emailId, builder: (column) => column);
+
+  GeneratedColumn<String> get merchant =>
+      $composableBuilder(column: $table.merchant, builder: (column) => column);
 }
 
 class $$TransactionsTableTableTableManager
@@ -3785,6 +3852,7 @@ class $$TransactionsTableTableTableManager
                 Value<int?> accountId = const Value.absent(),
                 Value<bool> isTransfer = const Value.absent(),
                 Value<String?> emailId = const Value.absent(),
+                Value<String?> merchant = const Value.absent(),
               }) => TransactionsTableCompanion(
                 id: id,
                 type: type,
@@ -3800,6 +3868,7 @@ class $$TransactionsTableTableTableManager
                 accountId: accountId,
                 isTransfer: isTransfer,
                 emailId: emailId,
+                merchant: merchant,
               ),
           createCompanionCallback:
               ({
@@ -3817,6 +3886,7 @@ class $$TransactionsTableTableTableManager
                 Value<int?> accountId = const Value.absent(),
                 Value<bool> isTransfer = const Value.absent(),
                 Value<String?> emailId = const Value.absent(),
+                Value<String?> merchant = const Value.absent(),
               }) => TransactionsTableCompanion.insert(
                 id: id,
                 type: type,
@@ -3832,6 +3902,7 @@ class $$TransactionsTableTableTableManager
                 accountId: accountId,
                 isTransfer: isTransfer,
                 emailId: emailId,
+                merchant: merchant,
               ),
           withReferenceMapper: (p0) => p0
               .map(

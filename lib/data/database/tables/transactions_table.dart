@@ -37,4 +37,8 @@ class TransactionsTable extends Table {
   /// Gmail message id of the bank alert email for this entry, if one was
   /// imported. An entry can have both this and [smsRef].
   TextColumn get emailId => text().nullable()();
+
+  /// The shop an imported payment names, kept so that a category chosen once
+  /// applies to it again. Null when the message names none.
+  TextColumn get merchant => text().nullable()();
 }

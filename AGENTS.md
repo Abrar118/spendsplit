@@ -147,7 +147,9 @@ Drift, `schemaVersion` 10, seven tables: `accounts_table`, `transactions_table`,
 (`use_count`, `is_monthly`), `category_budgets_table` (one `monthly_limit` per
 `category_id`). `transactions_table` carries `sms_ref` (unique;
 `<receive millis>|<SMS body>`, null for manual rows), `needs_review`,
-`email_id` (Gmail id of the matching alert email, unique),
+`email_id` (Gmail id of the matching alert email, unique), `merchant`
+(shop named by an imported payment; a new one takes the category last chosen
+for that shop, see `sms_import/auto_category.dart`),
 `account_id` (null = main account, id 1) and `is_transfer` (changes account
 balances; left out of spending and income figures). The main account's starting
 balance stays in the keystore; the others' are in `accounts_table`.

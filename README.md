@@ -60,7 +60,8 @@ a biometric lock and a separate USD spending tracker.
   - Money moved between your accounts can be marked so it isn't counted as spending or
     income.
 - **Bank emails from Gmail** (iPhone): Trust Bank alert emails become entries too, and
-  a payment that sent both a text and an email is added once. This is the only part that
+  a payment that sent both a text and an email is added once.
+  A payment at a shop you've categorised before gets that category. This is the only part that
   goes online, and only to Google. Setup is below.
 - **Bank message import**: debit and credit alerts become entries flagged for review,
   with a bank-balance check on Home.
