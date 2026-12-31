@@ -3,8 +3,9 @@ on:
   push:
     branches: [shots-pr-9]
     paths: [.github/workflows/shots-pr9.yml, lib/shots_main.dart]
+# Write access only so the job can put its pictures on this branch.
 permissions:
-  contents: read
+  contents: write
 jobs:
   shoot:
     runs-on: macos-latest
@@ -42,7 +43,10 @@ jobs:
             sleep 14
             xcrun simctl io "$device" screenshot "shots/$shot.png"
           done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shots
-          path: shots
+      - name: Put the pictures on this branch
+        run: |
+          git add shots
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -qm "chore: screenshots from the simulator run"
+          git push origin HEAD:shots-pr-9
