@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -5,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app.dart';
 import 'bootstrap.dart';
 import 'features/sms_import/sms_gateway.dart';
+import 'features/siri/siri_bridge.dart';
 import 'features/sms_import/sms_import_runner.dart';
 import 'features/widget/home_widget_sync.dart';
 import 'features/widget/widget_data_service.dart';
@@ -15,9 +18,11 @@ Future<void> main() async {
   GoogleFonts.config.allowRuntimeFetching = false;
   await WidgetDataService.initialize();
 
+  final container = ProviderContainer(overrides: await bootstrapOverrides());
+  unawaited(attachSiri(container));
   runApp(
-    ProviderScope(
-      overrides: await bootstrapOverrides(),
+    UncontrolledProviderScope(
+      container: container,
       child: const SpendSplitApp(),
     ),
   );

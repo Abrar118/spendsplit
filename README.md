@@ -61,6 +61,22 @@ a biometric lock and a separate USD spending tracker.
 
 ---
 
+## Siri, Shortcuts and on-device AI (iOS 17+)
+
+Say "Add an expense in SpendSplit", "Quick add in SpendSplit", "Check my balance
+in SpendSplit" or "Month summary in SpendSplit". The rest (goals, budgets,
+templates, editing and deleting entries) is in the Shortcuts app under
+SpendSplit.
+
+To let Apple's on-device model add entries, make a shortcut: **Ask for Input**,
+then **Use Model** (On-Device) with a prompt such as "Rewrite this as one line
+with the amount in taka and the category: (input)", then **Quick Add** with the
+model's response. Use Model needs an Apple Intelligence iPhone.
+
+With the app lock on, Siri adds entries but does not read amounts back. Siri
+does not touch the app lock, card number, starting balance, SMS import
+settings, or backup and restore.
+
 ## Install
 
 Download the latest build from [Releases](https://github.com/Abrar118/spendsplit/releases).
