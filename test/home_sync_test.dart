@@ -142,7 +142,10 @@ void main() {
     expect((data['transactions'] as List).single['amount'], 120);
     expect((data['settings'] as Map)['initialBalance'], 500);
     expect((data['settings'] as Map)['currentAccountId'], 1);
-    expect(data['accounts'], contains({'id': 2, 'openingBalance': 700.0}));
+    expect(
+      data['accounts'],
+      contains(equals({'id': 2, 'openingBalance': 700.0})),
+    );
     expect(body, isNot(contains('98765')));
     expect((data['transactions'] as List).single['isTransfer'], false);
   });
