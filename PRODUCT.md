@@ -14,7 +14,7 @@ The owner: one person in Bangladesh with a single Trust Bank account, tracking t
 
 ## Product Purpose
 
-SpendSplit splits one real bank balance into two: Available (money that can be spent) and Savings (money set aside). It answers "what can I actually spend right now?" without a second bank account, while keeping a full record of income, spending, savings and goals. It is offline-only; nothing leaves the device.
+SpendSplit splits one real bank balance into two: Available (money that can be spent) and Savings (money set aside). It answers "what can I actually spend right now?" without a second bank account, while keeping a full record of income, spending, savings and goals. It is offline-first; nothing leaves the device unless the user turns on Home sync (iOS), which sends a report copy to their own computer.
 
 Success: a glance at Home gives a trustworthy Available number; logging a purchase takes seconds; bank SMS alerts become reviewed entries with little effort; the month can be reviewed at a glance.
 

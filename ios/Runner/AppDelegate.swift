@@ -15,25 +15,8 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
 
-    // SMS Inbox files from Shortcuts are often rich text (RTFD); returns their
-    // plain text (see readInboxText in Dart).
-    FlutterMethodChannel(
-      name: "spendsplit/text",
-      binaryMessenger: engineBridge.applicationRegistrar.messenger()
-    ).setMethodCallHandler { call, result in
-      guard call.method == "plainText", let path = call.arguments as? String else {
-        result(FlutterMethodNotImplemented)
-        return
-      }
-      let url = URL(fileURLWithPath: path).standardizedFileURL
-      guard url.deletingLastPathComponent() == Self.smsInbox,
-        let data = try? Data(contentsOf: url)
-      else {
-        result(nil)
-        return
-      }
-      result(Self.plainText(data))
-    }
+    Self.registerTextChannel(engineBridge.applicationRegistrar.messenger())
+    SiriBridge.shared.attachApp(engineBridge.applicationRegistrar.messenger())
 
     // Google sign-in for Gmail import: shows Google's page in the system
     // sheet and returns the address it redirects to, nil if closed.
@@ -70,6 +53,27 @@ import UIKit
       signInSession = nil
       result(nil)
     }
+  }
+
+  /// SMS Inbox files from Shortcuts are often rich text (RTFD); returns their
+  /// plain text (see readInboxText in Dart). Also used by the windowless
+  /// engine Siri starts.
+  static func registerTextChannel(_ messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "spendsplit/text", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        guard call.method == "plainText", let path = call.arguments as? String else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        guard url.deletingLastPathComponent() == Self.smsInbox,
+          let data = try? Data(contentsOf: url)
+        else {
+          result(nil)
+          return
+        }
+        result(Self.plainText(data))
+      }
   }
 
   private static let smsInbox = FileManager.default

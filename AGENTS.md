@@ -6,7 +6,7 @@ guidance back into `CLAUDE.md`.
 
 ## Project Overview
 
-**SpendSplit** is a minimalist, offline-only mobile expense tracker built with
+**SpendSplit** is a minimalist, offline-first mobile expense tracker built with
 Flutter. It splits your bank balance into Available (spendable) and
 Savings, with a dark glassmorphic UI, biometric lock, and an isolated USD
 spending tracker.
@@ -208,8 +208,8 @@ or reverse the full amount; never cap at the target.
 
 ## Features
 
-- **Gmail import** (iOS only) — `features/gmail_import/`. The one part of the
-  app that uses the network: with the user's own iOS OAuth client ID, it signs
+- **Gmail import** (iOS only) — `features/gmail_import/`. With Home sync,
+  one of the two parts that use the network: with the user's own iOS OAuth client ID, it signs
   in (PKCE, `spendsplit/oauth` channel) with `gmail.readonly` and fetches only
   `noreply@tblbd.com` "Transaction Alert" mail received after connecting, on
   open/resume. The refresh token is in the keystore. A text and an email for
@@ -269,6 +269,15 @@ or reverse the full amount; never cap at the target.
   unreadable file is kept and skipped. The first iOS import switches
   `sms_import_since` on so the reconciliation card works.
 
+## Siri and Shortcuts (iOS)
+
+`ios/Runner/SiriIntents.swift` only collects parameters;
+`lib/features/siri/siri_actions.dart` does the work with the normal
+repositories. The call goes to the running app, or to a windowless engine
+(`siriMain`) when there is no UI. Add an action in both places. Apple allows
+ten App Shortcuts per app; further intents are Shortcuts-only. With the app
+lock on, no action may return an amount.
+
 ## Gotchas
 
 - Wrap system pickers in
@@ -285,6 +294,12 @@ or reverse the full amount; never cap at the target.
   `restoreGoal` relinks them for Undo.
 
 Ideas and known-but-unfixed bugs: `docs/BACKLOG.md`.
+
+## Home sync (iOS)
+
+`lib/features/home_sync/` posts a report copy to the user's own computer. Only
+the fields listed in `home_sync_providers.dart` are sent; add nothing there
+without asking, and never the card number or SMS text.
 
 ## Out of Scope
 

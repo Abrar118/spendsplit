@@ -87,7 +87,7 @@ class _GmailDialogState extends ConsumerState<GmailDialog> {
             const SizedBox(height: AppSpacing.sm),
             Text(
               "Google's permission lets the app read all your mail. It only "
-              "asks for the bank's alerts, and nothing is sent anywhere else.",
+              "asks for the bank's alerts.",
               style: theme.textTheme.bodySmall?.copyWith(
                 color: AppColors.textTertiary,
               ),

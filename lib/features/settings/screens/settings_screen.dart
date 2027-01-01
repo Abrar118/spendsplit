@@ -16,6 +16,8 @@ import '../../../providers/providers.dart';
 import '../../sms_import/providers/sms_providers.dart';
 import '../../gmail_import/gmail_controller.dart';
 import '../../gmail_import/gmail_dialog.dart';
+import '../../home_sync/home_sync_dialog.dart';
+import '../../home_sync/home_sync_providers.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -214,6 +216,9 @@ class SettingsScreen extends ConsumerWidget {
                   value: '',
                   onTap: () => context.push(AppRoute.exportData.path),
                 ),
+                // Sends to the user's own computer.
+                if (defaultTargetPlatform == TargetPlatform.iOS)
+                  const _HomeSyncRow(),
               ],
             ),
           ],
@@ -249,9 +254,8 @@ class SettingsScreen extends ConsumerWidget {
     }
 
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('$title updated')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$title updated')));
     }
   }
 }
@@ -402,6 +406,25 @@ class _ActionRow extends StatelessWidget {
   }
 }
 
+class _HomeSyncRow extends ConsumerWidget {
+  const _HomeSyncRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sync = ref.watch(homeSyncProvider);
+    return _ActionRow(
+      icon: LucideIcons.monitor,
+      title: 'Home sync',
+      subtitle: sync.status,
+      value: '',
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (_) => HomeSyncDialog(sync: sync),
+      ),
+    );
+  }
+}
+
 String _maskCardNumber(String raw) {
   final digits = raw.replaceAll(RegExp(r'\D'), '');
   if (digits.length < 12) return raw;
@@ -419,9 +442,8 @@ Future<void> _showCardNumberEditor(BuildContext context, WidgetRef ref) async {
     ),
   );
   if (didSave == true && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Card number updated')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Card number updated')));
   }
 }
 

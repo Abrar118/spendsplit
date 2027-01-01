@@ -1,11 +1,12 @@
 # SpendSplit
 
-A minimalist, **offline-only** expense tracker for iOS and Android, built with Flutter.
+A minimalist, **offline-first** expense tracker for iOS and Android, built with Flutter.
 It splits your bank balance into **Available** (spendable) and **Savings**, with
 a biometric lock and a separate USD spending tracker.
 
-> No cloud, no accounts, no sync. All data lives on the device (SQLite), and sensitive
-> settings are kept in the platform keystore. The home-screen widget is Android-only
+> No cloud and no accounts. All data lives on the device (SQLite), and sensitive
+> settings are kept in the platform keystore. The one thing that sends data out is
+> the optional [Home sync](#home-sync-iphone) to your own computer. The home-screen widget is Android-only
 > for now.
 
 ---
@@ -61,8 +62,8 @@ a biometric lock and a separate USD spending tracker.
     income.
 - **Bank emails from Gmail** (iPhone): Trust Bank alert emails become entries too, and
   a payment that sent both a text and an email is added once.
-  A payment at a shop you've categorised before gets that category. This is the only part that
-  goes online, and only to Google. Setup is below.
+  A payment at a shop you've categorised before gets that category. Only your
+  phone and Google are involved. Setup is below.
 - **Bank message import**: debit and credit alerts become entries flagged for review,
   with a bank-balance check on Home.
   - Trust Bank alerts are read as they are. For another bank, or new wording, add a
@@ -77,6 +78,34 @@ a biometric lock and a separate USD spending tracker.
   app switcher.
 
 ---
+
+## Siri, Shortcuts and on-device AI (iOS 17+)
+
+Say "Add an expense in SpendSplit", "Quick add in SpendSplit", "Check my balance
+in SpendSplit" or "Month summary in SpendSplit". The rest (goals, budgets,
+templates, editing and deleting entries) is in the Shortcuts app under
+SpendSplit.
+
+To let Apple's on-device model add entries, make a shortcut: **Ask for Input**,
+then **Use Model** (On-Device) with a prompt such as "Rewrite this as one line
+with the amount in taka and the category: (input)", then **Quick Add** with the
+model's response. Use Model needs an Apple Intelligence iPhone.
+
+With the app lock on, Siri adds entries but does not read amounts back. Siri
+does not touch the app lock, card number, starting balance, SMS import
+settings, or backup and restore.
+
+## Home sync (iPhone)
+
+Settings > **Home sync** sends a copy of your data to a small receiver on your
+own computer, so a local AI can report on it. It is off until you enter the
+receiver's address and code. It sends when the app is opened, after changes and
+when you leave it, so the computer has the data as of the last successful send.
+Changes made through Siri while the app is closed go with the next send.
+
+The receiver takes `POST /spendsplit` with the code in the `x-sync-code` header.
+Plain `http` is accepted only for home-network and Tailscale addresses. The copy leaves out the card number and the stored SMS text, and Restore
+refuses it.
 
 ## Install
 
