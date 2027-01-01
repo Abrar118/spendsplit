@@ -246,6 +246,15 @@ or reverse the full amount; never cap at the target.
   unreadable file is kept and skipped. The first iOS import switches
   `sms_import_since` on so the reconciliation card works.
 
+## Siri and Shortcuts (iOS)
+
+`ios/Runner/SiriIntents.swift` only collects parameters;
+`lib/features/siri/siri_actions.dart` does the work with the normal
+repositories. The call goes to the running app, or to a windowless engine
+(`siriMain`) when there is no UI. Add an action in both places. Apple allows
+ten App Shortcuts per app; further intents are Shortcuts-only. With the app
+lock on, no action may return an amount.
+
 ## Gotchas
 
 - Wrap system pickers in
