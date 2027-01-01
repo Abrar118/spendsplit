@@ -272,6 +272,12 @@ lock on, no action may return an amount.
 
 Ideas and known-but-unfixed bugs: `docs/BACKLOG.md`.
 
+## Home sync (iOS)
+
+`lib/features/home_sync/` posts a report copy to the user's own computer. Only
+the fields listed in `home_sync_providers.dart` are sent; add nothing there
+without asking, and never the card number or SMS text.
+
 ## Out of Scope
 
 Cloud sync, multiple accounts, push notifications/reminders, recurring

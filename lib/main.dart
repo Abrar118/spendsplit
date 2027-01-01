@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app.dart';
 import 'bootstrap.dart';
+import 'features/home_sync/home_sync_providers.dart';
 import 'features/sms_import/sms_gateway.dart';
 import 'features/siri/siri_bridge.dart';
 import 'features/sms_import/sms_import_runner.dart';
@@ -20,6 +21,7 @@ Future<void> main() async {
 
   final container = ProviderContainer(overrides: await bootstrapOverrides());
   unawaited(attachSiri(container));
+  attachHomeSync(container);
   runApp(
     UncontrolledProviderScope(
       container: container,
