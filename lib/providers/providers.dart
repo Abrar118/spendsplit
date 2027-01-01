@@ -298,11 +298,7 @@ final openingBalanceProvider = Provider<AsyncValue<double>>((ref) {
   final main = ref.watch(appSettingsProvider).initialBalance;
   return ref
       .watch(accountsProvider)
-      .whenData(
-        (accounts) => accounts
-            .where((account) => account.id != mainAccountId)
-            .fold(main, (sum, account) => sum + account.openingBalance),
-      );
+      .whenData((accounts) => startingBalance(accounts, main));
 });
 
 final accountBalancesProvider = Provider<List<AccountBalance>>((ref) {
@@ -344,15 +340,7 @@ final savingsAccountsProvider = Provider<({Set<int> ids, double opening})>((
   final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
   final ids = savingsAccountIds(accounts, ref.watch(currentAccountIdProvider));
   final main = ref.watch(appSettingsProvider.select((s) => s.initialBalance));
-  return (
-    ids: ids,
-    opening: accounts
-        .where((a) => ids.contains(a.id))
-        .fold(
-          0.0,
-          (sum, a) => sum + (a.id == mainAccountId ? main : a.openingBalance),
-        ),
-  );
+  return (ids: ids, opening: startingBalance(accounts, main, only: ids));
 });
 
 final balanceSummaryProvider = Provider<AsyncValue<BalanceSummary>>((ref) {

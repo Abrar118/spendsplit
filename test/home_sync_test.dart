@@ -113,6 +113,15 @@ void main() {
             smsRef: const Value('1|secret bank text'),
           ),
         );
+    await db
+        .into(db.accountsTable)
+        .insert(
+          AccountsTableCompanion.insert(
+            name: 'Second',
+            digits: const Value('98765'),
+            openingBalance: const Value(700),
+          ),
+        );
 
     final body = await homeSyncPayload(
       SnapshotService(db),
@@ -132,5 +141,9 @@ void main() {
     expect(body, isNot(contains('secret bank text')));
     expect((data['transactions'] as List).single['amount'], 120);
     expect((data['settings'] as Map)['initialBalance'], 500);
+    expect((data['settings'] as Map)['currentAccountId'], 1);
+    expect(data['accounts'], contains({'id': 2, 'openingBalance': 700.0}));
+    expect(body, isNot(contains('98765')));
+    expect((data['transactions'] as List).single['isTransfer'], false);
   });
 }
