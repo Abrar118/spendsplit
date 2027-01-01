@@ -99,25 +99,38 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            // SMS reading is Android-only (iOS has no SMS API).
-            if (defaultTargetPlatform == TargetPlatform.android) ...[
-              const SizedBox(height: AppSpacing.section),
-              _Group(
-                title: 'Bank SMS',
-                children: [
+            const SizedBox(height: AppSpacing.section),
+            _Group(
+              title: 'Bank messages',
+              children: [
+                // SMS reading is Android-only (iOS has no SMS API).
+                if (defaultTargetPlatform == TargetPlatform.android)
                   const _SmsImportRow(),
-                  if (settings.smsUnparsedCount > 0) const _SmsUnparsedRow(),
-                ],
-              ),
-            ],
+                _ActionRow(
+                  icon: LucideIcons.fileText,
+                  title: 'Message formats',
+                  subtitle: 'Teach the app how your banks write',
+                  value: '',
+                  onTap: () => context.push(AppRoute.messagePatterns.path),
+                ),
+                if (settings.smsUnparsedCount > 0) const _SmsUnparsedRow(),
+              ],
+            ),
             const SizedBox(height: AppSpacing.section),
             _Group(
               title: 'Money',
               children: [
                 _ActionRow(
                   icon: LucideIcons.wallet,
+                  title: 'Bank accounts',
+                  subtitle: 'Each with its own balance',
+                  value: '',
+                  onTap: () => context.push(AppRoute.accounts.path),
+                ),
+                _ActionRow(
+                  icon: LucideIcons.wallet,
                   title: 'Starting balance',
-                  subtitle: 'What the account held before your first entry',
+                  subtitle: 'Main account, before your first entry',
                   value: formatBdtAmount(
                     settings.initialBalance,
                     fractionDigits: 0,
@@ -592,8 +605,8 @@ class _AmountEditorSheetState extends State<_AmountEditorSheet> {
   }
 }
 
-/// Shown only after bank SMS failed to parse: a format change would
-/// otherwise skip messages silently and for good.
+/// Shown only after bank messages failed to parse: a format change would
+/// otherwise skip them silently.
 class _SmsUnparsedRow extends ConsumerWidget {
   const _SmsUnparsedRow();
 
@@ -606,51 +619,12 @@ class _SmsUnparsedRow extends ConsumerWidget {
 
     return _ActionRow(
       icon: LucideIcons.info,
-      title: "Couldn't read $count bank SMS",
-      subtitle: 'They mention a debit or credit but no transaction was made',
+      title: "Couldn't read $count bank message${count == 1 ? '' : 's'}",
+      subtitle: 'Add its format and the app tries again',
       value: 'View',
       valueColor: AppColors.warning,
-      onTap: () => _show(context, ref),
+      onTap: () => context.push(AppRoute.messagePatterns.path),
     );
-  }
-
-  Future<void> _show(BuildContext context, WidgetRef ref) async {
-    final latest = ref.read(appSettingsProvider).smsUnparsedLatest ?? '';
-    final clear = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceLight,
-        title: const Text('Latest unread SMS'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SelectableText(latest),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'Add these by hand. If this keeps happening, the bank changed '
-                'its format and the parser needs an update.',
-                style: Theme.of(ctx).textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Close'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
-    );
-    if (clear == true) {
-      await ref.read(appSettingsProvider.notifier).clearSmsUnparsed();
-    }
   }
 }
 

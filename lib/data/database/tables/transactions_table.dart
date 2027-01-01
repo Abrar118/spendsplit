@@ -25,4 +25,11 @@ class TransactionsTable extends Table {
   TextColumn get smsRef => text().nullable()();
 
   BoolColumn get needsReview => boolean().withDefault(const Constant(false))();
+
+  /// Null is the main account (see `mainAccountId`).
+  IntColumn get accountId => integer().nullable()();
+
+  /// Money moved between the user's own accounts: it changes account
+  /// balances but isn't spending or income.
+  BoolColumn get isTransfer => boolean().withDefault(const Constant(false))();
 }

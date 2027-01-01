@@ -15,6 +15,7 @@ TransactionsTableData txn(String type, double amount, DateTime date) =>
       date: date,
       createdAt: date,
       needsReview: false,
+      isTransfer: false,
     );
 
 void main() {

@@ -13,6 +13,7 @@ TransactionsTableData _mkTx(String type, double amount, DateTime date) =>
       date: date,
       createdAt: date,
       needsReview: false,
+      isTransfer: false,
     );
 
 TransactionsTableData _expense({
@@ -52,6 +53,7 @@ TransactionsTableData _linkedDeposit({
   createdAt: date,
   savingsGoalId: goalId,
   needsReview: false,
+  isTransfer: false,
 );
 
 SavingsGoalsTableData _goal({
@@ -81,6 +83,7 @@ void main() {
           date: month,
           createdAt: month,
           needsReview: false,
+          isTransfer: false,
         ),
       ],
       categories: [],

@@ -39,6 +39,8 @@ enum AppRoute {
   exportData('/export'),
   manageCategories('/manage-categories'),
   manageTemplates('/manage-templates'),
+  accounts('/accounts'),
+  messagePatterns('/message-patterns'),
   lock('/lock');
 
   const AppRoute(this.path);

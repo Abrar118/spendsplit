@@ -202,6 +202,7 @@ void main() {
         categoryId: 90,
         createdAt: DateTime(2026, 9, 3),
         needsReview: false,
+        isTransfer: false,
       ).toJson(),
     );
     (snapshot['dollarExpenses'] as List).add(

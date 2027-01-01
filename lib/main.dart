@@ -45,6 +45,7 @@ Future<void> smsBackgroundMain() async {
         .run(waitForNew: true);
     if (inserted > 0) {
       await container.read(transactionsProvider.future);
+      await container.read(accountsProvider.future);
       await syncHomeWidget(container.read);
     }
   } finally {

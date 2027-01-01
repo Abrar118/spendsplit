@@ -9,9 +9,9 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/panel.dart';
 import '../../../core/widgets/shimmer_skeleton.dart';
 import '../../../providers/providers.dart';
+import '../../accounts/widgets/home_balance.dart';
 import '../../sms_import/providers/sms_providers.dart';
 import '../widgets/active_goal_card.dart';
-import '../widgets/available_hero.dart';
 import '../widgets/bank_reconcile_card.dart';
 import '../widgets/dollar_summary_card.dart';
 import '../widgets/expected_this_month_card.dart';
@@ -52,7 +52,7 @@ class DashboardScreen extends ConsumerWidget {
               const _DashboardSkeleton()
             else ...[
               balanceSummary.when(
-                data: (summary) => AvailableHero(summary: summary),
+                data: (summary) => HomeBalance(summary: summary),
                 error: (_, _) => const _SectionError(),
                 loading: () => const SizedBox.shrink(),
               ),

@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../data/models/accounts.dart';
 import '../../providers/providers.dart';
+import 'message_pattern.dart';
 import 'providers/sms_providers.dart';
 import 'sms_importer.dart';
 
@@ -35,7 +37,7 @@ Future<String> readInboxText(File file) async {
   return text;
 }
 
-/// Imports Trust Bank SMS newer than the watermark, one run at a time.
+/// Imports bank messages newer than the watermark, one run at a time.
 /// Never throws; returns the number of transactions inserted.
 class SmsImportRunner {
   SmsImportRunner(
@@ -111,6 +113,8 @@ class SmsImportRunner {
       final result = await importSmsMessages(
         _ref.read(appDatabaseProvider),
         fresh(),
+        patterns: settings.messagePatterns,
+        currentAccountId: settings.currentAccountId,
       );
       final newest = messages.map((m) => m.receivedMillis).reduce(max);
       final watermark = max(since, newest - lookback.inMilliseconds);
@@ -121,17 +125,61 @@ class SmsImportRunner {
       // Only after a successful import, so a failure rereads next time.
       // Seen refs keep these from being counted twice.
       final settingsController = _ref.read(appSettingsProvider.notifier);
-      await settingsController.recordSmsUnparsed(result.unparsed);
+      await settingsController.recordUnread(result.unread);
       await settingsController.recordSmsImport(
         watermark: watermark,
         seenRefs: seenRefs,
-        balance: result.latest?.balance,
-        balanceAt: result.latest?.dateTime,
+        balance: result.balances[mainAccountId]?.balance,
+        balanceAt: result.balances[mainAccountId]?.at,
       );
+      await _recordOtherBalances(result);
       return result.inserted;
     } catch (error, stack) {
       debugPrint('SMS import failed: $error\n$stack');
       return 0;
+    }
+  }
+
+  /// Tries the kept unread messages again, after a pattern was added or
+  /// changed. Returns the number of transactions inserted.
+  Future<int> retryUnread() => _serialized(() async {
+    final settings = _ref.read(appSettingsProvider);
+    if (settings.unread.isEmpty) return 0;
+    final result = await importSmsMessages(
+      _ref.read(appDatabaseProvider),
+      [
+        for (final m in settings.unread)
+          InboxSms(body: m.body, receivedMillis: m.receivedMillis),
+      ],
+      patterns: settings.messagePatterns,
+      currentAccountId: settings.currentAccountId,
+    );
+    final controller = _ref.read(appSettingsProvider.notifier);
+    await controller.setUnread([
+      for (final m in settings.unread)
+        if (parseBankMessage(
+              m.body,
+              patterns: settings.messagePatterns,
+              receivedAt: DateTime.now(),
+            ) ==
+            null)
+          m,
+    ]);
+    await controller.recordSmsImport(
+      watermark: 0,
+      seenRefs: settings.smsSeenRefs,
+      balance: result.balances[mainAccountId]?.balance,
+      balanceAt: result.balances[mainAccountId]?.at,
+    );
+    await _recordOtherBalances(result);
+    return result.inserted;
+  });
+
+  Future<void> _recordOtherBalances(SmsImportResult result) async {
+    final controller = _ref.read(appSettingsProvider.notifier);
+    for (final MapEntry(:key, :value) in result.balances.entries) {
+      if (key == mainAccountId) continue;
+      await controller.recordAccountBankBalance(key, value.balance, value.at);
     }
   }
 
@@ -159,10 +207,15 @@ class SmsImportRunner {
       }
     }
     if (files.isEmpty) return 0;
+    await _ref.read(appSettingsProvider.notifier).reloadFromDisk();
     final result = await importSmsMessages(
       _ref.read(appDatabaseProvider),
       messages,
+      patterns: _ref.read(appSettingsProvider).messagePatterns,
+      currentAccountId: _ref.read(appSettingsProvider).currentAccountId,
     );
+    // Kept before the files go: an unread one exists nowhere else.
+    await _ref.read(appSettingsProvider.notifier).recordUnread(result.unread);
     for (final file in files) {
       await file.delete();
     }
@@ -172,13 +225,13 @@ class SmsImportRunner {
     if (!_ref.read(appSettingsProvider).smsImportEnabled) {
       await settings.enableSmsImport(DateTime.now().millisecondsSinceEpoch);
     }
-    await settings.recordSmsUnparsed(result.unparsed);
     await settings.recordSmsImport(
       watermark: 0,
       seenRefs: const [],
-      balance: result.latest?.balance,
-      balanceAt: result.latest?.dateTime,
+      balance: result.balances[mainAccountId]?.balance,
+      balanceAt: result.balances[mainAccountId]?.at,
     );
+    await _recordOtherBalances(result);
     return result.inserted;
   }
 }

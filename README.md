@@ -1,7 +1,7 @@
 # SpendSplit
 
 A minimalist, **offline-only** expense tracker for iOS and Android, built with Flutter.
-It splits one bank-account balance into **Available** (spendable) and **Savings**, with
+It splits your bank balance into **Available** (spendable) and **Savings**, with
 a biometric lock and a separate USD spending tracker.
 
 > No cloud and no accounts. All data lives on the device (SQLite), and sensitive
@@ -52,11 +52,24 @@ a biometric lock and a separate USD spending tracker.
 - **Categories**: six locked defaults plus your own, which you can rename, re-icon and recolour.
 - **Backup**: CSV / PDF export, CSV import, and a full JSON backup with a
   hold-to-confirm restore.
-- **Trust Bank SMS import**: debit and credit alerts become entries flagged for review,
+- **Bank accounts**: several accounts, each with its own balance, plus the combined one.
+  One is **Current**, for daily spending; the others are savings, and their money counts
+  as Savings rather than Available. Goal deposits count as part of that money first, so
+  nothing is counted twice. Swipe or tap on Home to switch accounts.
+  - A message goes to the account whose last digits it prints; a message format can name
+    its own account; anything else goes to Current.
+  - Money moved between your accounts can be marked so it isn't counted as spending or
+    income.
+- **Bank message import**: debit and credit alerts become entries flagged for review,
   with a bank-balance check on Home.
-  - Android reads the SMS directly, on open and in the background.
+  - Trust Bank alerts are read as they are. For another bank, or new wording, add a
+    format under Settings → Message formats: paste a message and tap the amount,
+    balance and account number.
+  - Android reads Trust Bank SMS directly, on open and in the background. Texts from
+    other senders aren't read.
   - iOS has no SMS access, so a Shortcuts automation saves each alert into the app's
-    `SMS Inbox` folder, and the app imports it the next time it opens.
+    `SMS Inbox` folder, and the app imports it the next time it opens. The automation
+    only catches messages containing its trigger words, so add one per wording.
 - **Privacy**: biometric lock (Face ID / fingerprint), and balances are hidden in the
   app switcher.
 
@@ -107,7 +120,7 @@ Download the latest build from [Releases](https://github.com/Abrar118/spendsplit
 | Concern | Choice |
 |---|---|
 | State | Riverpod |
-| Database | Drift (SQLite), schema v8, additive migrations |
+| Database | Drift (SQLite), schema v9, additive migrations |
 | Navigation | GoRouter (ShellRoute + pushed routes) |
 | Charts | fl_chart |
 | Typography | Platform sans (SF Pro / Roboto) with tabular figures; Doto dot-grid numerals for hero figures |

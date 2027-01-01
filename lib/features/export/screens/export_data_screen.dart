@@ -19,8 +19,10 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/panel.dart';
 import '../../../data/database/app_database.dart';
+import '../../../data/models/accounts.dart';
 import '../../../providers/providers.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../sms_import/message_pattern.dart';
 import '../../sms_import/providers/sms_providers.dart';
 import '../../sms_import/sms_import_runner.dart';
 
@@ -504,8 +506,19 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
       final dir = await getTemporaryDirectory();
       final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
 
+      final accountNames = {
+        for (final account in await ref.read(accountsProvider.future))
+          account.id: account.name,
+      };
+
       if (_selectedFormat == _ExportFormat.csv) {
-        exportedFile = await _generateCsv(filtered, catMap, dir, timestamp);
+        exportedFile = await _generateCsv(
+          filtered,
+          catMap,
+          accountNames,
+          dir,
+          timestamp,
+        );
       } else {
         exportedFile = await _generatePdf(filtered, catMap, dir, timestamp);
       }
@@ -609,6 +622,10 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
           'monthlyExpenseBudget': settings.monthlyExpenseBudget,
           'cardNumber': settings.cardNumber,
           'smsImportSince': settings.smsImportSince,
+          'currentAccountId': settings.currentAccountId,
+          'messagePatterns': [
+            for (final pattern in settings.messagePatterns) pattern.toJson(),
+          ],
         },
         ...await ref.read(snapshotServiceProvider).exportTables(),
       };
@@ -703,6 +720,18 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
 
     final budget = number('monthlyExpenseBudget') ?? 0;
     final card = settings?['cardNumber'];
+    // Absent in older backups, which keep the formats already on the phone.
+    final List<MessagePattern>? patterns;
+    try {
+      patterns = (settings?['messagePatterns'] as List?)
+          ?.map((p) => MessagePattern.fromJson(p as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('That backup file is damaged.')),
+      );
+      return;
+    }
     final wantsLock = settings?['biometricEnabled'] == true;
 
     setState(() => _restoring = true);
@@ -726,6 +755,9 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
           if (card is String && card.isNotEmpty) {
             await ctrl.setCardNumber(card);
           }
+          if (patterns != null) await ctrl.setMessagePatterns(patterns);
+          final current = number('currentAccountId')?.toInt();
+          if (current != null) await ctrl.setCurrentAccountId(current);
         }
 
         // Permissions aren't in a backup: keep its SMS watermark only
@@ -787,6 +819,17 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
     final categoryRepository = ref.read(categoryRepositoryProvider);
     final database = ref.read(appDatabaseProvider);
 
+    // Older CSVs have neither column: everything goes to the main account.
+    final hasAccounts = headerIndex.containsKey('account');
+    final accountRepository = ref.read(accountRepositoryProvider);
+    final accountIdByName = {
+      for (final account in await accountRepository.watchAccounts().first)
+        _normalizeKey(account.name): account.id,
+    };
+    final accountNameById = {
+      for (final entry in accountIdByName.entries) entry.value: entry.key,
+    };
+
     final categories = await categoryRepository.getMainCategories();
     final existingTransactions = await transactionRepository.getTransactions();
 
@@ -812,6 +855,8 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
             : categoryNameById[transaction.categoryId],
         source: transaction.source,
         note: transaction.note,
+        account: hasAccounts ? accountNameById[accountOf(transaction)] : null,
+        isTransfer: hasAccounts && transaction.isTransfer,
       );
       existingSignatures.update(signature, (n) => n + 1, ifAbsent: () => 1);
     }
@@ -836,6 +881,12 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
         categoryName: parsed.categoryName,
         source: parsed.source,
         note: parsed.note,
+        account: hasAccounts
+            ? _normalizeKey(
+                parsed.accountName ?? accountNameById[mainAccountId],
+              )
+            : null,
+        isTransfer: parsed.isTransfer,
       );
       final existing = existingSignatures[signature] ?? 0;
       if (existing > 0) {
@@ -880,6 +931,15 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
           }
         }
 
+        var accountId = mainAccountId;
+        final accountName = row.accountName;
+        if (accountName != null) {
+          final key = _normalizeKey(accountName);
+          accountId = accountIdByName[key] ??= await accountRepository.create(
+            name: accountName,
+          );
+        }
+
         await transactionRepository.createTransaction(
           TransactionsTableCompanion.insert(
             type: row.type,
@@ -889,6 +949,8 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
             note: Value(row.note),
             date: row.date,
             savingsGoalId: const Value(null),
+            accountId: Value(storedAccountId(accountId)),
+            isTransfer: Value(row.isTransfer),
           ),
         );
       }
@@ -930,6 +992,7 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
     final categoryCell = _csvUnescape(cell('category'));
     final sourceCell = _csvUnescape(cell('source'));
     final noteCell = _csvUnescape(cell('note'));
+    final accountCell = _csvUnescape(cell('account'));
 
     return _ParsedCsvTransaction(
       type: type,
@@ -939,6 +1002,8 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
       displayCategoryName: categoryCell.isEmpty ? null : categoryCell,
       source: sourceCell.isEmpty ? null : sourceCell,
       note: noteCell.isEmpty ? null : noteCell,
+      accountName: accountCell.isEmpty ? null : accountCell,
+      isTransfer: cell('transfer').toLowerCase() == 'yes',
     );
   }
 
@@ -1039,6 +1104,8 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
     required String? categoryName,
     required String? source,
     required String? note,
+    required String? account,
+    required bool isTransfer,
   }) {
     return [
       type,
@@ -1048,6 +1115,8 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
       _normalizeKey(categoryName),
       _normalizeKey(source),
       _normalizeKey(note),
+      _normalizeKey(account),
+      isTransfer,
     ].join('|');
   }
 
@@ -1056,11 +1125,12 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
   Future<File> _generateCsv(
     List<TransactionsTableData> transactions,
     Map<int, String> catMap,
+    Map<int, String> accountNames,
     Directory dir,
     String timestamp,
   ) async {
     final buf = StringBuffer();
-    buf.writeln('Date,Type,Amount,Category,Source,Note');
+    buf.writeln('Date,Type,Amount,Category,Source,Note,Account,Transfer');
 
     for (final t in transactions) {
       final date = DateFormat('yyyy-MM-dd HH:mm').format(t.date);
@@ -1069,7 +1139,11 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
       final category = _csvEscape(catMap[t.categoryId] ?? '');
       final source = _csvEscape(t.source ?? '');
       final note = _csvEscape(t.note ?? '');
-      buf.writeln('$date,$type,$amount,$category,$source,$note');
+      final account = _csvEscape(accountNames[accountOf(t)] ?? '');
+      final transfer = t.isTransfer ? 'yes' : '';
+      buf.writeln(
+        '$date,$type,$amount,$category,$source,$note,$account,$transfer',
+      );
     }
 
     final file = File(p.join(dir.path, 'spendsplit_$timestamp.csv'));
@@ -1159,7 +1233,7 @@ class _ExportDataScreenState extends ConsumerState<ExportDataScreen> {
                   data: chunk.map((t) {
                     return [
                       dateFormat.format(t.date),
-                      _readableType(t.type),
+                      t.isTransfer ? 'Transfer' : _readableType(t.type),
                       '৳ ${t.amount.toStringAsFixed(2)}',
                       catMap[t.categoryId] ?? t.source ?? '—',
                       t.note ?? '',
@@ -1358,6 +1432,8 @@ class _ParsedCsvTransaction {
     required this.displayCategoryName,
     required this.source,
     required this.note,
+    required this.accountName,
+    required this.isTransfer,
   });
 
   final String type;
@@ -1367,6 +1443,8 @@ class _ParsedCsvTransaction {
   final String? displayCategoryName;
   final String? source;
   final String? note;
+  final String? accountName;
+  final bool isTransfer;
 }
 
 class HoldToConfirmDialog extends StatefulWidget {

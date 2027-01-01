@@ -3,8 +3,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/enums.dart';
 import '../data/database/app_database.dart';
+import '../data/models/accounts.dart';
 import '../data/models/app_settings.dart';
 import '../data/models/financial_summaries.dart';
+import '../data/repositories/account_repository.dart';
 import '../data/repositories/category_repository.dart';
 import '../data/repositories/dollar_tracker_repository.dart';
 import '../data/repositories/savings_repository.dart';
@@ -13,6 +15,7 @@ import '../data/repositories/secure_storage_repository.dart';
 import '../data/repositories/snapshot_service.dart';
 import '../data/repositories/transaction_repository.dart';
 import '../data/repositories/transaction_template_repository.dart';
+import '../features/sms_import/message_pattern.dart';
 
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
   throw UnimplementedError('sharedPreferencesProvider must be overridden');
@@ -156,28 +159,58 @@ class SettingsController extends Notifier<AppSettings> {
     }
   }
 
-  /// Backup restore. Permissions aren't in a backup, so the backup's
-  /// Adds SMS that looked like transactions but didn't parse.
-  Future<void> recordSmsUnparsed(List<String> bodies) async {
-    if (bodies.isEmpty) return;
-    final count = state.smsUnparsedCount + bodies.length;
-    await ref
-        .read(settingsRepositoryProvider)
-        .setSmsUnparsed(count, bodies.last);
-    state = state.copyWith(
-      smsUnparsedCount: count,
-      smsUnparsedLatest: () => bodies.last,
-    );
+  /// Keeps messages that looked like transactions but didn't parse, so a new
+  /// pattern can read them later.
+  Future<void> recordUnread(List<UnreadMessage> messages) async {
+    if (messages.isEmpty) return;
+    final known = {for (final m in state.unread) m.ref};
+    await setUnread([
+      ...state.unread,
+      ...messages.where((m) => known.add(m.ref)),
+    ]);
   }
 
-  Future<void> clearSmsUnparsed() async {
-    await ref.read(settingsRepositoryProvider).setSmsUnparsed(0, null);
-    state = state.copyWith(smsUnparsedCount: 0, smsUnparsedLatest: () => null);
+  /// Replaces the kept messages with [messages], newest [maxUnread] only.
+  Future<void> setUnread(List<UnreadMessage> messages) async {
+    final kept = messages.length <= maxUnread
+        ? messages
+        : messages.sublist(messages.length - maxUnread);
+    await ref.read(settingsRepositoryProvider).setUnread(kept);
+    state = state.copyWith(unread: kept);
   }
 
+  Future<void> setCurrentAccountId(int id) async {
+    await ref.read(settingsRepositoryProvider).setCurrentAccountId(id);
+    state = state.copyWith(currentAccountId: id);
+  }
+
+  Future<void> setMessagePatterns(List<MessagePattern> patterns) async {
+    await ref.read(settingsRepositoryProvider).setMessagePatterns(patterns);
+    state = state.copyWith(messagePatterns: patterns);
+  }
+
+  /// The newest bank balance seen for an account other than the main one
+  /// (whose balance goes through [recordSmsImport]).
+  Future<void> recordAccountBankBalance(
+    int accountId,
+    double balance,
+    DateTime at,
+  ) async {
+    if (!state.smsImportEnabled) return;
+    final current = state.accountBankBalances[accountId];
+    if (current != null && at.isBefore(current.at)) return;
+    final next = {
+      ...state.accountBankBalances,
+      accountId: (balance: balance, at: at),
+    };
+    await ref.read(settingsRepositoryProvider).setAccountBankBalances(next);
+    state = state.copyWith(accountBankBalances: next);
+  }
+
+  /// Backup restore. Permissions aren't in a backup, so the backup's SMS
   /// watermark is kept only when this phone already grants READ_SMS;
-  /// otherwise import goes off. The bank balance is always cleared and the
-  /// next import repopulates it. Returns true when this switched import off.
+  /// otherwise import goes off. Bank balances are always cleared and the next
+  /// import repopulates them. Returns true when this switched import off.
   Future<bool> restoreSmsImport({
     required int? since,
     required bool readGranted,
@@ -188,7 +221,9 @@ class SettingsController extends Notifier<AppSettings> {
     await repo.setSmsImportSince(next);
     await repo.setSmsSeenRefs(const []);
     await repo.setBankBalance(null, null);
+    await repo.setAccountBankBalances(const {});
     state = state.copyWith(
+      accountBankBalances: const {},
       smsImportSince: () => next,
       smsSeenRefs: const [],
       bankBalance: () => null,
@@ -250,26 +285,104 @@ final postedTransactionsProvider =
           );
     });
 
+final accountRepositoryProvider = Provider<AccountRepository>((ref) {
+  return AccountRepository(ref.watch(appDatabaseProvider));
+});
+
+final accountsProvider = StreamProvider((ref) {
+  return ref.watch(accountRepositoryProvider).watchAccounts();
+});
+
+/// The starting balances of every account together.
+final openingBalanceProvider = Provider<AsyncValue<double>>((ref) {
+  final main = ref.watch(appSettingsProvider).initialBalance;
+  return ref
+      .watch(accountsProvider)
+      .whenData(
+        (accounts) => accounts
+            .where((account) => account.id != mainAccountId)
+            .fold(main, (sum, account) => sum + account.openingBalance),
+      );
+});
+
+final accountBalancesProvider = Provider<List<AccountBalance>>((ref) {
+  final accounts = ref.watch(accountsProvider).valueOrNull;
+  final transactions = ref.watch(postedTransactionsProvider).valueOrNull;
+  if (accounts == null || transactions == null) return const [];
+  return accountBalances(
+    accounts: accounts,
+    transactions: transactions,
+    mainOpeningBalance: ref.watch(appSettingsProvider).initialBalance,
+    asOf: DateTime.now(),
+  );
+});
+
+/// The account picked on Home or History. Null is every account together.
+final selectedAccountProvider = StateProvider<int?>((ref) => null);
+
+/// [selectedAccountProvider], as long as there is still such a choice.
+final viewedAccountIdProvider = Provider<int?>((ref) {
+  final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+  final selected = ref.watch(selectedAccountProvider);
+  return accounts.length > 1 && accounts.any((a) => a.id == selected)
+      ? selected
+      : null;
+});
+
+final currentAccountIdProvider = Provider<int>((ref) {
+  final id = ref.watch(appSettingsProvider.select((s) => s.currentAccountId));
+  final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+  return accounts.isEmpty || accounts.any((a) => a.id == id)
+      ? id
+      : mainAccountId;
+});
+
+/// The savings accounts and what they started with.
+final savingsAccountsProvider = Provider<({Set<int> ids, double opening})>((
+  ref,
+) {
+  final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+  final ids = savingsAccountIds(accounts, ref.watch(currentAccountIdProvider));
+  final main = ref.watch(appSettingsProvider.select((s) => s.initialBalance));
+  return (
+    ids: ids,
+    opening: accounts
+        .where((a) => ids.contains(a.id))
+        .fold(
+          0.0,
+          (sum, a) => sum + (a.id == mainAccountId ? main : a.openingBalance),
+        ),
+  );
+});
+
 final balanceSummaryProvider = Provider<AsyncValue<BalanceSummary>>((ref) {
-  final settings = ref.watch(appSettingsProvider);
+  final opening = ref.watch(openingBalanceProvider);
   final transactions = ref.watch(postedTransactionsProvider);
+  final savings = ref.watch(savingsAccountsProvider);
+  if (!opening.hasValue) return const AsyncLoading();
 
   return transactions.whenData(
     (entries) => FinanceCalculators.balanceSummary(
       transactions: entries,
-      initialBalance: settings.initialBalance,
+      initialBalance: opening.value!,
+      savingsAccounts: savings.ids,
+      savingsOpening: savings.opening,
     ),
   );
 });
 
 final balanceTrendProvider = Provider<AsyncValue<List<BalancePoint>>>((ref) {
   final transactions = ref.watch(postedTransactionsProvider);
-  final settings = ref.watch(appSettingsProvider);
+  final opening = ref.watch(openingBalanceProvider);
+  final savings = ref.watch(savingsAccountsProvider);
+  if (!opening.hasValue) return const AsyncLoading();
 
   return transactions.whenData(
     (entries) => FinanceCalculators.balanceTrend(
       transactions: entries,
-      initialBalance: settings.initialBalance,
+      initialBalance: opening.value!,
+      savingsAccounts: savings.ids,
+      savingsOpening: savings.opening,
     ),
   );
 });
@@ -278,11 +391,13 @@ final currentMonthSummaryProvider = Provider<AsyncValue<MonthlyFinanceSummary>>(
   (ref) {
     final transactions = ref.watch(postedTransactionsProvider);
     final month = DateTime.now();
+    final savings = ref.watch(savingsAccountsProvider).ids;
 
     return transactions.whenData(
       (entries) => FinanceCalculators.monthlySummary(
         transactions: entries,
         month: month,
+        savingsAccounts: savings,
       ),
     );
   },
@@ -291,11 +406,13 @@ final currentMonthSummaryProvider = Provider<AsyncValue<MonthlyFinanceSummary>>(
 final monthlySummaryProvider =
     Provider.family<AsyncValue<MonthlyFinanceSummary>, DateTime>((ref, month) {
       final transactions = ref.watch(postedTransactionsProvider);
+      final savings = ref.watch(savingsAccountsProvider).ids;
 
       return transactions.whenData(
         (entries) => FinanceCalculators.monthlySummary(
           transactions: entries,
           month: month,
+          savingsAccounts: savings,
         ),
       );
     });
@@ -333,6 +450,7 @@ final monthlyAnalyticsProvider =
           categories: categories.value!,
           month: month,
           categoryBudgets: budgets,
+          savingsAccounts: ref.watch(savingsAccountsProvider).ids,
         ),
       );
     });
@@ -419,7 +537,8 @@ final expectedThisMonthProvider = Provider<List<TransactionTemplatesTableData>>(
     ref.watch(clockTickProvider);
     final now = DateTime.now();
     final thisMonth = txns.where(
-      (t) => t.date.year == now.year && t.date.month == now.month,
+      (t) =>
+          !t.isTransfer && t.date.year == now.year && t.date.month == now.month,
     );
 
     bool logged(TransactionTemplatesTableData tpl) {
@@ -456,6 +575,7 @@ final monthRecapProvider = Provider<AsyncValue<MonthRecap>>((ref) {
       categories: categories.value!,
       categoryBudgets: budgets,
       monthlyExpenseBudget: settings.monthlyExpenseBudget,
+      savingsAccounts: ref.watch(savingsAccountsProvider).ids,
     ),
   );
 });

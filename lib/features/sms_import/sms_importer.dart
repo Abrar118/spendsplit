@@ -3,6 +3,9 @@ import 'package:drift/drift.dart';
 import '../../core/constants/categories.dart';
 import '../../core/constants/enums.dart';
 import '../../data/database/app_database.dart';
+import '../../data/models/accounts.dart';
+import '../../data/models/app_settings.dart';
+import 'message_pattern.dart';
 import 'sms_parser.dart';
 
 /// One row from the phone's SMS inbox.
@@ -26,7 +29,8 @@ class SmsImportResult {
     required this.inserted,
     required this.newestReceivedMillis,
     this.latest,
-    this.unparsed = const [],
+    this.balances = const {},
+    this.unread = const [],
   });
 
   final int inserted;
@@ -35,25 +39,82 @@ class SmsImportResult {
   /// there were no messages.
   final int? newestReceivedMillis;
 
-  /// The parsed SMS with the latest transaction time (for reconciliation).
+  /// The parsed message with the latest transaction time.
   final ParsedSms? latest;
 
-  /// Bodies that mention DEBIT/CREDIT yet didn't parse: likely a new bank
-  /// format the parser misses, not an OTP or promo.
-  final List<String> unparsed;
+  /// The newest trustworthy bank balance per account id.
+  final Map<int, BankBalance> balances;
+
+  /// Messages that look like transactions yet didn't parse: likely a format
+  /// no pattern knows yet, not an OTP or a promo.
+  final List<UnreadMessage> unread;
+
+  List<String> get unparsed => [for (final m in unread) m.body];
 }
 
 final _looksLikeTransaction = RegExp(
-  r'\b(DEBIT|CREDIT)\b',
+  r'\b(debit(ed)?|credit(ed)?|withdraw(n|al)?|deposit(ed)?|purchase|spent|'
+  r'paid|payment|received|transfer(red)?|balance)\b',
+  caseSensitive: false,
+);
+// A code sent to open or approve something. A "never share your OTP" footer
+// on a real alert must not count, so a code word has to lead into digits, or
+// the message has to mention an OTP without reporting any money moving.
+final _codeWithDigits = RegExp(
+  r'\b(OTP|passcode|password|PIN|code)\b\)?\s*(is|:|-)?\s*\d{4,8}\b|'
+  r'\b\d{4,8}\s+is\s+(your|the)\b',
+  caseSensitive: false,
+);
+final _oneTime = RegExp(r'\b(OTP|one[- ]time)\b', caseSensitive: false);
+final _moneyMoved = RegExp(
+  r'\b(balance|debited|credited|withdrawn|deposited)\b',
   caseSensitive: false,
 );
 
-/// Inserts one transaction per parseable SMS. Insert-only: never updates or
-/// deletes, and the unique `sms_ref` index silently drops repeats.
+bool _isCode(String body) =>
+    _codeWithDigits.hasMatch(body) ||
+    (_oneTime.hasMatch(body) && !_moneyMoved.hasMatch(body));
+
+/// Which account a message belongs to, and whether its printed balance can be
+/// taken as that account's: the account its format names, else the one whose
+/// digits it prints, else the Current one.
+(int, bool) accountForMessage(
+  ParsedSms parsed,
+  List<AccountsTableData> accounts, {
+  int currentAccountId = mainAccountId,
+}) {
+  final own = parsed.accountId;
+  if (own != null && accounts.any((a) => a.id == own)) return (own, true);
+
+  final digits = parsed.account;
+  if (digits != null) {
+    final matches = [
+      for (final account in accounts)
+        if (sameAccountDigits(account.digits, digits)) account,
+    ];
+    if (matches.length == 1) return (matches.single.id, true);
+  }
+  if (accounts.length <= 1) return (mainAccountId, true);
+
+  // Unknown account: file it under Current for the user to check. Its balance
+  // is Current's only if nothing says otherwise.
+  final current =
+      accounts.where((a) => a.id == currentAccountId).firstOrNull ??
+      accounts.where((a) => a.id == mainAccountId).firstOrNull;
+  return (
+    current?.id ?? mainAccountId,
+    parsed.builtIn && (current?.digits.isEmpty ?? true),
+  );
+}
+
+/// Inserts one transaction per parseable message. Insert-only: never updates
+/// or deletes, and the unique `sms_ref` index silently drops repeats.
 Future<SmsImportResult> importSmsMessages(
   AppDatabase db,
-  List<InboxSms> messages,
-) {
+  List<InboxSms> messages, {
+  List<MessagePattern> patterns = const [],
+  int currentAccountId = mainAccountId,
+}) {
   return db.transaction(() async {
     final other =
         await (db.select(db.categoriesTable)..where(
@@ -62,22 +123,46 @@ Future<SmsImportResult> importSmsMessages(
                   c.isDollarCategory.equals(false),
             ))
             .getSingleOrNull();
+    final accounts = await db.select(db.accountsTable).get();
 
     var inserted = 0;
     int? newest;
     ParsedSms? latest;
-    final unparsed = <String>[];
+    final balances = <int, BankBalance>{};
+    final unread = <UnreadMessage>[];
     for (final sms in messages) {
       if (newest == null || sms.receivedMillis > newest) {
         newest = sms.receivedMillis;
       }
-      final parsed = parseTrustBankSms(sms.body);
+      final parsed = parseBankMessage(
+        sms.body,
+        patterns: patterns,
+        receivedAt: sms.receivedMillis > 0
+            ? DateTime.fromMillisecondsSinceEpoch(sms.receivedMillis)
+            : DateTime.now(),
+      );
       if (parsed == null) {
-        if (_looksLikeTransaction.hasMatch(sms.body)) unparsed.add(sms.body);
+        if (_looksLikeTransaction.hasMatch(sms.body) && !_isCode(sms.body)) {
+          unread.add(
+            UnreadMessage(body: sms.body, receivedMillis: sms.receivedMillis),
+          );
+        }
         continue;
       }
       if (latest == null || !parsed.dateTime.isBefore(latest.dateTime)) {
         latest = parsed;
+      }
+      final (accountId, trustBalance) = accountForMessage(
+        parsed,
+        accounts,
+        currentAccountId: currentAccountId,
+      );
+      final balance = parsed.balance;
+      if (balance != null && trustBalance) {
+        final current = balances[accountId];
+        if (current == null || !parsed.dateTime.isBefore(current.at)) {
+          balances[accountId] = (balance: balance, at: parsed.dateTime);
+        }
       }
 
       final row = await db
@@ -96,6 +181,7 @@ Future<SmsImportResult> importSmsMessages(
               date: parsed.dateTime,
               smsRef: Value(sms.ref),
               needsReview: const Value(true),
+              accountId: Value(storedAccountId(accountId)),
             ),
             mode: InsertMode.insertOrIgnore,
           );
@@ -106,7 +192,8 @@ Future<SmsImportResult> importSmsMessages(
       inserted: inserted,
       newestReceivedMillis: newest,
       latest: latest,
-      unparsed: unparsed,
+      balances: balances,
+      unread: unread,
     );
   });
 }

@@ -10,9 +10,14 @@ import '../../../data/models/financial_summaries.dart';
 /// construction grid, then the split bar showing how the balance divides
 /// between Available and Savings.
 class AvailableHero extends StatelessWidget {
-  const AvailableHero({required this.summary, super.key});
+  const AvailableHero({
+    required this.summary,
+    this.totalLabel = 'Total balance',
+    super.key,
+  });
 
   final BalanceSummary summary;
+  final String totalLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +49,7 @@ class AvailableHero extends StatelessWidget {
               color: AppColors.savings,
             ),
             StatCell(
-              label: 'Total balance',
+              label: totalLabel,
               value: formatBdtAmount(summary.totalBalance),
             ),
           ],

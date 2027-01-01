@@ -12,7 +12,9 @@ import '../../../core/utils/date_utils.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/shimmer_skeleton.dart';
 import '../../../data/database/app_database.dart';
+import '../../../data/models/accounts.dart';
 import '../../../providers/providers.dart';
+import '../../accounts/widgets/account_switcher.dart';
 import '../../sms_import/providers/sms_providers.dart';
 import '../widgets/add_transaction_sheet.dart';
 import '../widgets/filter_bottom_sheet.dart';
@@ -90,6 +92,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final theme = Theme.of(context);
     final transactionsAsync = ref.watch(transactionsProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
+    final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+    // Names only matter once there's more than one account.
+    final accountNames = accounts.length < 2
+        ? const <int, String>{}
+        : {for (final account in accounts) account.id: account.name};
+    ref.watch(viewedAccountIdProvider);
 
     return LargeTitlePage(
       title: 'History',
@@ -136,6 +144,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     });
                   },
                 ),
+                if (accountNames.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const AccountSwitcher(),
+                ],
                 if (_showSearch) ...[
                   const SizedBox(height: 12),
                   TextField(
@@ -303,6 +315,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       child: TransactionTile(
                         transaction: transaction,
                         category: categoriesById[transaction.categoryId],
+                        accountName: accountNames[accountOf(transaction)],
                         onTap: () => showAddTransactionSheet(
                           context,
                           existingTransaction: transaction,
@@ -330,6 +343,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       _advancedFilters = const TransactionAdvancedFilters();
       _showSearch = false;
     });
+    ref.read(selectedAccountProvider.notifier).state = null;
   }
 
   List<TransactionsTableData> _applyFilters(
@@ -337,6 +351,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     Map<int, CategoriesTableData> categoriesById,
   ) {
     final query = _searchController.text.trim().toLowerCase();
+    final accountId = ref.read(viewedAccountIdProvider);
 
     return transactions.where((transaction) {
       final type = TransactionType.fromDbValue(transaction.type);
@@ -352,6 +367,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       };
 
       if (!matchesQuickFilter) return false;
+
+      if (accountId != null && accountOf(transaction) != accountId) {
+        return false;
+      }
 
       if (_advancedFilters.transactionTypes.isNotEmpty &&
           !_advancedFilters.transactionTypes.contains(type)) {

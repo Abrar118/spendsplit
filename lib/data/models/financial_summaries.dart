@@ -1,5 +1,6 @@
 import '../../core/utils/date_utils.dart';
 import '../database/app_database.dart';
+import 'accounts.dart';
 
 class BalanceSummary {
   const BalanceSummary({
@@ -209,9 +210,23 @@ class UpcomingSummary {
 abstract final class FinanceCalculators {
   static const double _epsilon = 1e-9;
 
+  /// Savings is what goal deposits have set aside, or what the savings
+  /// accounts hold if that is more: goal money counts as part of those
+  /// accounts first, so it is never counted twice.
+  static double _savings(double setAside, double? held) =>
+      held == null || setAside > held ? setAside : held;
+
+  static double _flow(TransactionsTableData entry) => switch (entry.type) {
+    'income' => entry.amount,
+    'expense' => -entry.amount,
+    _ => 0,
+  };
+
   static BalanceSummary balanceSummary({
     required Iterable<TransactionsTableData> transactions,
     required double initialBalance,
+    Set<int> savingsAccounts = const {},
+    double savingsOpening = 0,
     DateTime? asOf,
   }) {
     final cutoff = asOf ?? DateTime.now();
@@ -222,7 +237,14 @@ abstract final class FinanceCalculators {
     final savingsWithdrawals = _sumByType(posted, const {'savings_withdrawal'});
 
     final totalBalance = initialBalance + income - expenses;
-    final savingsBalance = savingsDeposits - savingsWithdrawals;
+    final savingsBalance = _savings(
+      savingsDeposits - savingsWithdrawals,
+      savingsAccounts.isEmpty
+          ? null
+          : posted
+                .where((entry) => savingsAccounts.contains(accountOf(entry)))
+                .fold<double>(savingsOpening, (sum, e) => sum + _flow(e)),
+    );
 
     return BalanceSummary(
       totalBalance: totalBalance,
@@ -257,19 +279,37 @@ abstract final class FinanceCalculators {
   static MonthlyFinanceSummary monthlySummary({
     required Iterable<TransactionsTableData> transactions,
     required DateTime month,
+    Set<int> savingsAccounts = const {},
   }) {
     final scoped = transactions.where(
-      (entry) => _isSameMonth(entry.date, month),
+      (entry) => !entry.isTransfer && _isSameMonth(entry.date, month),
     );
 
     return MonthlyFinanceSummary(
       month: DateTime(month.year, month.month),
       income: _sumByType(scoped, const {'income'}),
       expenses: _sumByType(scoped, const {'expense'}),
-      saved:
-          _sumByType(scoped, const {'savings_deposit'}) -
-          _sumByType(scoped, const {'savings_withdrawal'}),
+      saved: _monthSaved(
+        _sumByType(scoped, const {'savings_deposit'}) -
+            _sumByType(scoped, const {'savings_withdrawal'}),
+        transactions
+            .where(
+              (entry) =>
+                  entry.isTransfer &&
+                  savingsAccounts.contains(accountOf(entry)) &&
+                  _isSameMonth(entry.date, month),
+            )
+            .fold(0.0, (sum, entry) => sum + _flow(entry)),
+      ),
     );
+  }
+
+  /// Goal deposits and money moved into savings accounts can be the same
+  /// money, so a month that has both counts the larger, not the sum.
+  static double _monthSaved(double setAside, double movedIn) {
+    if (movedIn == 0) return setAside;
+    if (setAside == 0) return movedIn;
+    return setAside > movedIn ? setAside : movedIn;
   }
 
   static DollarTrackerSummary dollarSummary({
@@ -315,6 +355,8 @@ abstract final class FinanceCalculators {
   static List<BalancePoint> balanceTrend({
     required Iterable<TransactionsTableData> transactions,
     required double initialBalance,
+    Set<int> savingsAccounts = const {},
+    double savingsOpening = 0,
     int months = 6,
     DateTime? asOf,
   }) {
@@ -324,7 +366,8 @@ abstract final class FinanceCalculators {
       ..sort((a, b) => a.date.compareTo(b.date));
 
     var total = initialBalance;
-    var savings = 0.0;
+    var setAside = 0.0;
+    var held = savingsOpening;
     var index = 0;
     final points = <BalancePoint>[];
 
@@ -333,18 +376,20 @@ abstract final class FinanceCalculators {
       final nextMonth = DateTime(firstMonth.year, firstMonth.month + i + 1);
       while (index < sorted.length && sorted[index].date.isBefore(nextMonth)) {
         final entry = sorted[index];
+        if (savingsAccounts.contains(accountOf(entry))) held += _flow(entry);
         switch (entry.type) {
           case 'income':
             total += entry.amount;
           case 'expense':
             total -= entry.amount;
           case 'savings_deposit':
-            savings += entry.amount;
+            setAside += entry.amount;
           case 'savings_withdrawal':
-            savings -= entry.amount;
+            setAside -= entry.amount;
         }
         index++;
       }
+      final savings = _savings(setAside, savingsAccounts.isEmpty ? null : held);
       points.add(
         BalancePoint(
           month: monthStart,
@@ -424,18 +469,24 @@ abstract final class FinanceCalculators {
     required Iterable<CategoriesTableData> categories,
     required DateTime month,
     Map<int, double> categoryBudgets = const {},
+    Set<int> savingsAccounts = const {},
   }) {
     final normalizedMonth = DateTime(month.year, month.month);
     final currentSummary = monthlySummary(
       transactions: transactions,
       month: normalizedMonth,
+      savingsAccounts: savingsAccounts,
     );
     final previousSummary = monthlySummary(
       transactions: transactions,
       month: DateTime(normalizedMonth.year, normalizedMonth.month - 1),
+      savingsAccounts: savingsAccounts,
     );
     final scopedTransactions = transactions
-        .where((entry) => _isSameMonth(entry.date, normalizedMonth))
+        .where(
+          (entry) =>
+              !entry.isTransfer && _isSameMonth(entry.date, normalizedMonth),
+        )
         .toList();
     final expenseTransactions = scopedTransactions
         .where((entry) => entry.type == 'expense')
@@ -552,12 +603,14 @@ abstract final class FinanceCalculators {
     required Iterable<CategoriesTableData> categories,
     Map<int, double> categoryBudgets = const {},
     double monthlyExpenseBudget = 0,
+    Set<int> savingsAccounts = const {},
   }) {
     final analytics = monthlyAnalytics(
       transactions: transactions,
       categories: categories,
       month: month,
       categoryBudgets: categoryBudgets,
+      savingsAccounts: savingsAccounts,
     );
     final expenses = analytics.summary.expenses;
 
@@ -566,7 +619,9 @@ abstract final class FinanceCalculators {
     for (var back = 1; back <= 3; back++) {
       final earlier = DateTime(month.year, month.month - back);
       for (final entry in transactions) {
-        if (entry.type != 'expense' || !_isSameMonth(entry.date, earlier)) {
+        if (entry.type != 'expense' ||
+            entry.isTransfer ||
+            !_isSameMonth(entry.date, earlier)) {
           continue;
         }
         usualById.update(
