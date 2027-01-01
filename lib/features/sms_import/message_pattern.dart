@@ -171,6 +171,7 @@ class MessagePattern {
       account: accountDigits(found[FieldRole.account]),
       accountId: accountId,
       builtIn: false,
+      merchant: note == null || note.isEmpty ? null : note,
     );
   }
 }

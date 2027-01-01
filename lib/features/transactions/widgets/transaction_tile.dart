@@ -176,7 +176,9 @@ _TransactionPresentation _presentationFor(
   final hasNote = note != null && note.isNotEmpty;
   final amount = formatBdtExact(transaction.amount);
   // Imported rows name their source until the user writes a note.
-  final fromSms = transaction.smsRef != null;
+  final imported =
+      transaction.smsRef != null || transaction.emailId != null;
+  final source = transaction.smsRef != null ? 'Bank SMS' : 'Bank email';
   String sub(String text) =>
       accountName == null ? text : '$text · $accountName';
 
@@ -194,8 +196,8 @@ _TransactionPresentation _presentationFor(
     case TransactionType.expense:
       final categoryName = category?.name ?? 'Expense';
       return _TransactionPresentation(
-        title: hasNote ? note : (fromSms ? 'Card debit' : categoryName),
-        subtitle: sub(fromSms ? 'Bank SMS · $categoryName' : categoryName),
+        title: hasNote ? note : (imported ? 'Card debit' : categoryName),
+        subtitle: sub(imported ? '$source · $categoryName' : categoryName),
         amountText: '−$amount',
         amountColor: AppColors.textPrimary,
         marker: category == null ? null : categoryColor(category.color),
@@ -207,8 +209,8 @@ _TransactionPresentation _presentationFor(
         _ => 'Income',
       };
       return _TransactionPresentation(
-        title: hasNote ? note : (fromSms ? 'Card credit' : sourceLabel),
-        subtitle: sub(fromSms ? 'Bank SMS · $sourceLabel' : sourceLabel),
+        title: hasNote ? note : (imported ? 'Card credit' : sourceLabel),
+        subtitle: sub(imported ? '$source · $sourceLabel' : sourceLabel),
         amountText: '+$amount',
         amountColor: AppColors.income,
       );

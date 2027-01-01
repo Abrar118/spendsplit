@@ -83,7 +83,7 @@ void main() {
           (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
             'user_version',
           ),
-          9,
+          10,
         );
       } finally {
         await db.close();
@@ -156,7 +156,7 @@ void main() {
           (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
             'user_version',
           ),
-          9,
+          10,
         );
       } finally {
         await db.close();
@@ -253,7 +253,7 @@ void main() {
         (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
           'user_version',
         ),
-        9,
+        10,
       );
     } finally {
       await db.close();
@@ -286,7 +286,7 @@ void main() {
         (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
           'user_version',
         ),
-        9,
+        10,
       );
     } finally {
       await db.close();
@@ -303,6 +303,13 @@ void main() {
     try {
       await db.customSelect('SELECT 1').get();
       await db.customStatement('DROP TABLE accounts_table');
+      await db.customStatement(
+        'ALTER TABLE transactions_table DROP COLUMN merchant',
+      );
+      await db.customStatement('DROP INDEX transactions_email_id');
+      await db.customStatement(
+        'ALTER TABLE transactions_table DROP COLUMN email_id',
+      );
       await db.customStatement(
         'ALTER TABLE transactions_table DROP COLUMN account_id',
       );

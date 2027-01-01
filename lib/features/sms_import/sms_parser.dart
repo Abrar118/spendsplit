@@ -17,6 +17,7 @@ class ParsedSms {
     this.account,
     this.accountId,
     this.builtIn = true,
+    this.merchant,
   });
 
   final String label;
@@ -33,6 +34,10 @@ class ParsedSms {
 
   /// Read by the built-in Trust Bank format rather than a user pattern.
   final bool builtIn;
+
+  /// The shop or other party, when the message names one. A [label] like
+  /// "POS Txn" isn't one.
+  final String? merchant;
 }
 
 final _labelLine = RegExp(r'^.+\bTxn$', caseSensitive: false);

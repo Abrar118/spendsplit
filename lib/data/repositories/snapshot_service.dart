@@ -116,6 +116,8 @@ class SnapshotService {
                 'needsReview': false,
                 'accountId': null,
                 'isTransfer': false,
+                'emailId': null,
+                'merchant': null,
                 ...j,
               }),
               mode: InsertMode.insertOrReplace,

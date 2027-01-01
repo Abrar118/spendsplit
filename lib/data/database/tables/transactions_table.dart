@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 @TableIndex(name: 'transactions_sms_ref', columns: {#smsRef}, unique: true)
+@TableIndex(name: 'transactions_email_id', columns: {#emailId}, unique: true)
 class TransactionsTable extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -32,4 +33,12 @@ class TransactionsTable extends Table {
   /// Money moved between the user's own accounts: it changes account
   /// balances but isn't spending or income.
   BoolColumn get isTransfer => boolean().withDefault(const Constant(false))();
+
+  /// Gmail message id of the bank alert email for this entry, if one was
+  /// imported. An entry can have both this and [smsRef].
+  TextColumn get emailId => text().nullable()();
+
+  /// The shop an imported payment names, kept so that a category chosen once
+  /// applies to it again. Null when the message names none.
+  TextColumn get merchant => text().nullable()();
 }

@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Flutter
 import UIKit
 
@@ -16,6 +17,42 @@ import UIKit
 
     Self.registerTextChannel(engineBridge.applicationRegistrar.messenger())
     SiriBridge.shared.attachApp(engineBridge.applicationRegistrar.messenger())
+
+    // Google sign-in for Gmail import: shows Google's page in the system
+    // sheet and returns the address it redirects to, nil if closed.
+    FlutterMethodChannel(
+      name: "spendsplit/oauth",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    ).setMethodCallHandler { [weak self] call, result in
+      guard call.method == "signIn",
+        let arguments = call.arguments as? [String: String],
+        let address = arguments["url"], let url = URL(string: address),
+        url.scheme == "https", let scheme = arguments["scheme"],
+        let self
+      else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.signIn(url: url, scheme: scheme, result: result)
+    }
+  }
+
+  private var signInSession: ASWebAuthenticationSession?
+  private let signInAnchor = SignInAnchor()
+
+  private func signIn(url: URL, scheme: String, result: @escaping FlutterResult) {
+    signInSession?.cancel()
+    let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) {
+      [weak self] callback, _ in
+      self?.signInSession = nil
+      result(callback?.absoluteString)
+    }
+    session.presentationContextProvider = signInAnchor
+    signInSession = session
+    if !session.start() {
+      signInSession = nil
+      result(nil)
+    }
   }
 
   /// SMS Inbox files from Shortcuts are often rich text (RTFD); returns their
@@ -105,5 +142,14 @@ import UIKit
     values.isExcludedFromBackup = true
     var mutableUrl = url
     try mutableUrl.setResourceValues(values)
+  }
+}
+
+private final class SignInAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap(\.windows)
+      .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
   }
 }

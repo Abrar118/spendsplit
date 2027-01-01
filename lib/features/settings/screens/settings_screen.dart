@@ -14,6 +14,8 @@ import 'card_number_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../providers/providers.dart';
 import '../../sms_import/providers/sms_providers.dart';
+import '../../gmail_import/gmail_controller.dart';
+import '../../gmail_import/gmail_dialog.dart';
 import '../../home_sync/home_sync_dialog.dart';
 import '../../home_sync/home_sync_providers.dart';
 
@@ -106,6 +108,9 @@ class SettingsScreen extends ConsumerWidget {
                 // SMS reading is Android-only (iOS has no SMS API).
                 if (defaultTargetPlatform == TargetPlatform.android)
                   const _SmsImportRow(),
+                // Sign-in uses iOS's own sheet; not built for Android.
+                if (defaultTargetPlatform == TargetPlatform.iOS)
+                  const _GmailRow(),
                 _ActionRow(
                   icon: LucideIcons.fileText,
                   title: 'Message formats',
@@ -602,6 +607,27 @@ class _AmountEditorSheetState extends State<_AmountEditorSheet> {
         _errorText = 'Failed to save changes';
       });
     }
+  }
+}
+
+class _GmailRow extends ConsumerWidget {
+  const _GmailRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final gmail = ref.watch(gmailProvider);
+    return _ActionRow(
+      icon: LucideIcons.mail,
+      title: 'Bank emails from Gmail',
+      subtitle:
+          gmail.error ??
+          (gmail.connected ? gmail.address! : 'Off: not connected'),
+      value: '',
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (_) => const GmailDialog(),
+      ),
+    );
   }
 }
 
