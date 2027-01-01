@@ -5,6 +5,7 @@ import '../../core/constants/categories.dart';
 import '../../core/constants/enums.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../data/database/app_database.dart';
+import '../../data/models/accounts.dart';
 import '../../data/models/financial_summaries.dart';
 import '../../providers/providers.dart';
 import 'quick_entry_parser.dart';
@@ -307,6 +308,12 @@ class SiriActions {
     String note = '',
     DateTime? date,
   }) async {
+    // Siri has no account on screen, so a new entry goes to Current.
+    final accounts = await _accounts();
+    final wanted = _container.read(appSettingsProvider).currentAccountId;
+    final current = accounts.any((a) => a.id == wanted)
+        ? wanted
+        : mainAccountId;
     // Same transaction as the add sheet: the entry and its goal move
     // together or not at all.
     await _db.transaction(() async {
@@ -319,6 +326,7 @@ class SiriActions {
           source: Value(source),
           note: Value(note.isEmpty ? null : note),
           date: date ?? _now(),
+          accountId: Value(storedAccountId(current)),
         ),
       );
       if (goalId != null) {
@@ -559,11 +567,23 @@ class SiriActions {
     await refresh?.call();
   }
 
+  Future<List<AccountsTableData>> _accounts() =>
+      _container.read(accountRepositoryProvider).watchAccounts().first;
+
   Future<BalanceSummary> _balance() async {
     await _beforeRead();
+    final accounts = await _accounts();
+    final settings = _container.read(appSettingsProvider);
+    final savings = savingsAccountIds(accounts, settings.currentAccountId);
     return FinanceCalculators.balanceSummary(
       transactions: await _db.transactionDao.getTransactions(),
-      initialBalance: _container.read(appSettingsProvider).initialBalance,
+      initialBalance: startingBalance(accounts, settings.initialBalance),
+      savingsAccounts: savings,
+      savingsOpening: startingBalance(
+        accounts,
+        settings.initialBalance,
+        only: savings,
+      ),
       asOf: _now(),
     );
   }
@@ -577,6 +597,10 @@ class SiriActions {
     final month = FinanceCalculators.monthlySummary(
       transactions: posted,
       month: now,
+      savingsAccounts: savingsAccountIds(
+        await _accounts(),
+        _container.read(appSettingsProvider).currentAccountId,
+      ),
     );
     final budget = _container.read(appSettingsProvider).monthlyExpenseBudget;
     final left = budget <= 0

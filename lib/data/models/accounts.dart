@@ -10,6 +10,22 @@ int accountOf(TransactionsTableData entry) => entry.accountId ?? mainAccountId;
 int? storedAccountId(int accountId) =>
     accountId == mainAccountId ? null : accountId;
 
+/// What every account, or just those in [only], started with. The main
+/// account's figure is kept outside the table, so it is passed in.
+double startingBalance(
+  Iterable<AccountsTableData> accounts,
+  double mainOpening, {
+  Set<int>? only,
+}) {
+  var total = only == null || only.contains(mainAccountId) ? mainOpening : 0.0;
+  for (final account in accounts) {
+    if (account.id != mainAccountId && (only?.contains(account.id) ?? true)) {
+      total += account.openingBalance;
+    }
+  }
+  return total;
+}
+
 class AccountBalance {
   const AccountBalance(this.account, this.balance);
 
